@@ -29,9 +29,9 @@ vi.mock("@/lib/pdf", async (importOriginal) => {
 // ── Datos sintéticos ─────────────────────────────────────────────────────────────
 
 const STEPS: StepConfig[] = [
-  { number: 1, name: "Corte del papel", emoji: "✂️" },
-  { number: 2, name: "Formación del cuello", emoji: "🦢" },
-  { number: 3, name: "Formación de la cola", emoji: "🪶" },
+  { number: 1, name: "Tomar carcasa", emoji: "📦" },
+  { number: 2, name: "Colocación del cableado", emoji: "🔌" },
+  { number: 3, name: "Colocación de la tapa", emoji: "🔲" },
 ];
 const OPERATORS: OperatorConfig[] = [
   { id: 1, name: "Ana", hourlyCost: 15000 },
@@ -189,11 +189,11 @@ describe("observaciones necesarias (±5 %, 95 %)", () => {
 
 describe("puntos clave derivados de los datos", () => {
   it("descarta palabras genéricas y asocia defectos por texto", () => {
-    expect(keywords("Formación de los pliegues")).toEqual(["formacion", "pliegue"]);
+    expect(keywords("Colocación de los tornillos")).toEqual(["colocacion", "tornillo"]);
     const c = cycle(1, [10, 10, 10]);
-    const assoc = associateDefects(STEPS, [c], [defect(c.id, "Cuello mal formado", "critico")]);
-    // «formación» está en dos de tres pasos: no distingue; «cuello» sí.
-    expect(assoc.byStep.get(2)).toEqual([{ type: "Cuello mal formado", count: 1, worst: "critico", basis: "texto" }]);
+    const assoc = associateDefects(STEPS, [c], [defect(c.id, "Cableado suelto", "critico")]);
+    // «colocación» está en dos de tres pasos: no distingue; «cableado» sí.
+    expect(assoc.byStep.get(2)).toEqual([{ type: "Cableado suelto", count: 1, worst: "critico", basis: "texto" }]);
     expect(assoc.byStep.has(3)).toBe(false);
   });
 
@@ -203,10 +203,10 @@ describe("puntos clave derivados de los datos", () => {
     const ok = cycle(1, [10, 10, 10]);
     const assoc = associateDefects(STEPS, [...normal, slow, ok], [
       defect(slow.id, "Acabado deficiente", "moderado"),
-      defect(ok.id, "Proporciones incorrectas"),
+      defect(ok.id, "Dimensión fuera de tolerancia"),
     ]);
     expect(assoc.byStep.get(3)?.[0]).toMatchObject({ type: "Acabado deficiente", basis: "tiempo", worst: "moderado" });
-    expect(assoc.unlinked).toEqual([{ type: "Proporciones incorrectas", count: 1, worst: "leve", basis: "proceso" }]);
+    expect(assoc.unlinked).toEqual([{ type: "Dimensión fuera de tolerancia", count: 1, worst: "leve", basis: "proceso" }]);
 
     const sheet = buildStandardWork(input({ cycles: [...normal, slow, ok], defects: [defect(slow.id, "Acabado deficiente", "moderado")] }));
     const kp = sheet.rows[2].keyPoints.find((k) => k.kind === "calidad");
@@ -217,10 +217,10 @@ describe("puntos clave derivados de los datos", () => {
   it("toma los criterios de inspección que nombran el paso y su tasa de falla", () => {
     const checks: QualityCheck[] = [1, 2, 3].map((i) => ({
       id: `q${i}`, cycleId: "c", operatorId: 1, overallPass: i !== 1, timestamp: new Date(0),
-      criteria: [{ name: "Cuello y cabeza formados", passed: i !== 1 }, { name: "Acabado limpio", passed: true }],
+      criteria: [{ name: "Cableado firme", passed: i !== 1 }, { name: "Acabado limpio", passed: true }],
     }));
     const stats = criteriaByStep(STEPS, checks);
-    expect(stats[0]).toEqual({ name: "Cuello y cabeza formados", checks: 3, fails: 1, steps: [2] });
+    expect(stats[0]).toEqual({ name: "Cableado firme", checks: 3, fails: 1, steps: [2] });
     expect(stats[1].steps).toEqual([]);
     const sheet = buildStandardWork(input({ cycles: [cycle(1, [10, 10, 10])], qualityChecks: checks }));
     expect(sheet.rows[1].keyPoints.some((k) => k.text.includes("no se logró en 1 de 3"))).toBe(true);
@@ -313,9 +313,9 @@ describe("persistencia del documento", () => {
   it("carga documentos viejos o incompletos con valores por defecto", () => {
     // Sin versión, sin suplementos y con campos de tipos equivocados.
     const old = JSON.stringify({
-      header: { proceso: "Grulla", puesto: 7 },
+      header: { proceso: "Módulo", puesto: 7 },
       steps: [
-        { stepNumber: 2, stepName: "Formación del cuello", rating: 500, metodo: "Doblar", puntoClave: null },
+        { stepNumber: 2, stepName: "Colocación del cableado", rating: 500, metodo: "Conectar", puntoClave: null },
         { stepNumber: "x" },
         "basura",
       ],
@@ -325,16 +325,16 @@ describe("persistencia del documento", () => {
     });
     const doc = parseSOP(old);
     expect(doc.version).toBe(1);
-    expect(doc.header).toEqual({ proceso: "Grulla", puesto: "", version: "1", fecha: "", elaboro: "", aprobo: "" });
+    expect(doc.header).toEqual({ proceso: "Módulo", puesto: "", version: "1", fecha: "", elaboro: "", aprobo: "" });
     expect(doc.steps).toHaveLength(1);
-    expect(doc.steps[0]).toMatchObject({ stepNumber: 2, rating: 100, metodo: "Doblar", puntoClave: "" });
+    expect(doc.steps[0]).toMatchObject({ stepNumber: 2, rating: 100, metodo: "Conectar", puntoClave: "" });
     expect(doc.allowances).toEqual({ personal: 7, fatigue: 4, variable: { depie: "si" }, extra: 0, extraLabel: "" });
     expect(doc.operatorId).toBeNull();
   });
 
   it("conserva el documento al guardar y volver a leer", () => {
     let doc = upsertStepEdit(emptySOP(), STEPS[1], { rating: 95, puntoClave: "Alinear con la marca", herramientas: "Regla" });
-    doc = { ...doc, header: { ...doc.header, proceso: "Grulla", aprobo: "Supervisor" }, operatorId: 1,
+    doc = { ...doc, header: { ...doc.header, proceso: "Módulo", aprobo: "Supervisor" }, operatorId: 1,
       allowances: { ...doc.allowances, variable: { postura: "incomoda" } } };
     expect(parseSOP(serializeSOP(doc))).toEqual(doc);
     saveSOP(doc);
@@ -343,10 +343,10 @@ describe("persistencia del documento", () => {
   });
 
   it("encuentra la edición de un paso aunque se haya renumerado", () => {
-    const doc = upsertStepEdit(emptySOP(), STEPS[2], { puntoClave: "Cola recta" });
-    // Se borró el paso 1: «Formación de la cola» pasa a ser el 2.
-    const moved = findStepEdit(doc, { number: 2, name: "Formación de la cola", emoji: "" });
-    expect(moved.puntoClave).toBe("Cola recta");
+    const doc = upsertStepEdit(emptySOP(), STEPS[2], { puntoClave: "Tapa alineada" });
+    // Se borró el paso 1: «Colocación de la tapa» pasa a ser el 2.
+    const moved = findStepEdit(doc, { number: 2, name: "Colocación de la tapa", emoji: "" });
+    expect(moved.puntoClave).toBe("Tapa alineada");
     expect(moved.stepNumber).toBe(2);
     // Un paso distinto con el número viejo empieza en blanco.
     expect(findStepEdit(doc, { number: 3, name: "Otro paso", emoji: "" }).puntoClave).toBe("");
@@ -366,15 +366,15 @@ describe("PDF «Hoja de trabajo estándar»", () => {
 
   it("se genera en horizontal, con la nota de alcance y sin caracteres que la fuente no puede dibujar", async () => {
     const { buildStandardWorkPdf, pdfText } = await import("@/lib/sopPdf");
-    expect(pdfText("Corte ✂️ ≥ 5 → ok 🦢")).toBe("Corte >= 5 -> ok");
+    expect(pdfText("Corte ✂️ ≥ 5 → ok 🔌")).toBe("Corte >= 5 -> ok");
 
     const cycles = [cycle(1, [10, 12, 11]), cycle(1, [12, 11, 10]), cycle(2, [11, 13, 12])];
     let doc = upsertStepEdit(emptySOP(), STEPS[0], { puntoClave: "Cortar ✂️ sobre la marca ≥ 2 mm", herramientas: "Bisturí 🔪", foto: "Foto 1 → vista superior" });
-    doc = { ...doc, header: { proceso: "Grulla 🕊️", puesto: "Ensamble 1", version: "2", fecha: "2026-10-30", elaboro: "Analista", aprobo: "" } };
+    doc = { ...doc, header: { proceso: "Módulo 🔌", puesto: "Ensamble 1", version: "2", fecha: "2026-10-30", elaboro: "Analista", aprobo: "" } };
     const ev = evaluation({ rulaAvg: 7, rebaAvg: 12, cicloSeg: 20 });
     const sheet = buildStandardWork(input({
       cycles, doc, evaluations: [ev], matrixRows: buildMatrix({ evaluations: [ev], readings: [], overrides: {} }),
-      defects: [defect(cycles[0].id, "Cuello mal formado", "critico"), defect(cycles[1].id, "Proporciones incorrectas")],
+      defects: [defect(cycles[0].id, "Cableado suelto", "critico"), defect(cycles[1].id, "Dimensión fuera de tolerancia")],
     }));
     const pdf = buildStandardWorkPdf({ header: doc.header, sheet, generatedAt: new Date(Date.UTC(2026, 9, 30)) });
 
@@ -383,7 +383,7 @@ describe("PDF «Hoja de trabajo estándar»", () => {
     expect(all).toContain("Hoja de trabajo estándar");
     expect(all).toMatch(/Valídelos con el supervisor/);
     expect(all).toContain("Cortar sobre la marca >= 2 mm");
-    expect(all).toContain("Cuello mal formado");
+    expect(all).toContain("Cableado suelto");
     expect(all).toMatch(/GTC 45/);
     const bad = [...all].filter((ch) => !drawable(ch));
     expect(bad).toEqual([]);

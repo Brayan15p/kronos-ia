@@ -1555,7 +1555,7 @@ const MonteCarloSimulator: React.FC = () => {
               {recommendation.lowData && (
                 <p className="text-[11px] text-warning mt-3 leading-snug">
                   ⚠ Con menos de 15 ciclos el ajuste es poco fiable. Para una tarea manual repetitiva
-                  (doblado de papel) el prior teórico es <b>log-normal</b>; captura más ciclos para
+                  (ensamble manual) el prior teórico es <b>log-normal</b>; captura más ciclos para
                   robustecer la elección.
                 </p>
               )}

@@ -4,7 +4,7 @@ import { Plus, Trash2, Edit2, Check, X, Settings2, LayoutTemplate } from "lucide
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { PROCESS_TEMPLATES, TEMPLATE_EMOJIS } from "@/lib/processTemplates";
 
-const EMOJI_OPTIONS = [...new Set(["✂️", "📐", "🔲", "🔺", "🔻", "🌸", "🦢", "🪶", "👑", "🕊️", "⚙️", "🔧", "📏", "🎯", "🔩", "📦", "🧪", "✅", ...TEMPLATE_EMOJIS])];
+const EMOJI_OPTIONS = [...new Set(["✂️", "📐", "🔲", "🔺", "🔻", "⚙️", "🔧", "📏", "🎯", "🔩", "📦", "🧪", "✅", ...TEMPLATE_EMOJIS])];
 
 const StepsConfigPanel: React.FC = () => {
   const { steps, addStep, removeStep, updateStep, applyTemplate, cycles } = useTimeStudy();

@@ -3,7 +3,7 @@ import React, { useState, useRef } from "react";
 import { useSST, getLuxCompliance, getDbCompliance, type MeasurementPoint3D } from "@/context/SSTContext";
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Plus, Trash2, Sun, Volume2, MousePointer2 } from "lucide-react";
-import operarioImg from "@/assets/operario-origami.png";
+import operarioImg from "@/assets/estacion-trabajo.svg";
 
 const compToColor = (level: "ok" | "warning" | "critical") =>
   level === "ok" ? "#22c55e" : level === "warning" ? "#eab308" : "#ef4444";

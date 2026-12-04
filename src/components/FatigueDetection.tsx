@@ -8,7 +8,7 @@ const CHART_COLORS = ["hsl(185,100%,50%)", "hsl(265,80%,62%)", "hsl(155,70%,45%)
 
 const FatigueDetection: React.FC = () => {
   const { cycles, operators, steps } = useTimeStudy();
-  const CRANE_STEPS = steps;
+  const STUDY_STEPS = steps;
 
   const tooltipStyle = {
     contentStyle: {
@@ -43,7 +43,7 @@ const FatigueDetection: React.FC = () => {
   });
 
   // Training / Skill Gap: compare step averages between operators
-  const skillGapData = CRANE_STEPS.map((step) => {
+  const skillGapData = STUDY_STEPS.map((step) => {
     // Una fila por paso: columnas fijas (step, name) + una columna por operario con su promedio
     const entry: Record<string, string | number> = { step: `P${step.number}`, name: step.name };
     operators.forEach((op) => {
@@ -59,7 +59,7 @@ const FatigueDetection: React.FC = () => {
 
   // Find skill gaps (biggest difference between operators per step)
   type SkillGap = { step: string; stepNum: number; fastest: string; slowest: string; diff: number; emoji: string };
-  const gaps = CRANE_STEPS.map((step): SkillGap | null => {
+  const gaps = STUDY_STEPS.map((step): SkillGap | null => {
     const opTimes = operators.map((op) => {
       const times = cycles
         .filter((c) => c.operatorId === op.id)

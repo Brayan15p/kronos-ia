@@ -15,7 +15,7 @@ latinoamericana de manufactura manual.
   (`LLM_MODELS`); base de datos con acceso solo por usuario (migración `20261030_secure_rls.sql`).
 - **Ciclos automáticos desde el esqueleto (v1):** se marca la posición inicial de las manos y cada salida
   y vuelta registra un ciclo, que se envía al estudio de tiempos.
-- Plantillas de proceso (confección, ensamble electrónico, empaque, origami).
+- Plantillas de proceso (confección, ensamble electrónico, empaque).
 - Respaldo y restauración del estudio en archivo; confirmación antes de borrar.
 - Navegación por tarea (Medir → Analizar → Mejorar → Reportar + SST) y carga de módulos bajo demanda.
 - Análisis facial con interruptor y aviso de autorización.

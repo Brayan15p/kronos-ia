@@ -4,14 +4,14 @@ import { CheckCircle2, XCircle, ClipboardCheck } from "lucide-react";
 import { useTimeStudy, QualityCheck } from "@/context/TimeStudyContext";
 
 const QUALITY_CRITERIA = [
-  "Pliegues simétricos",
-  "Alas bien definidas",
-  "Base estable",
-  "Cuello y cabeza formados",
-  "Cola definida",
-  "Sin rasgaduras",
-  "Proporciones correctas",
-  "Acabado limpio",
+  "Ensamble completo",
+  "Fijaciones correctas",
+  "Dimensiones en tolerancia",
+  "Sin daños visibles",
+  "Prueba funcional aprobada",
+  "Etiquetado correcto",
+  "Limpieza y acabado",
+  "Empaque adecuado",
 ];
 
 const QualityModule: React.FC = () => {
@@ -63,7 +63,7 @@ const QualityModule: React.FC = () => {
           </div>
           <div>
             <h3 className="font-display font-bold text-foreground">Control de Calidad</h3>
-            <p className="text-xs text-muted-foreground">Inspección de grulla de origami</p>
+            <p className="text-xs text-muted-foreground">Inspección de calidad del producto</p>
           </div>
         </div>
         <div className="glass-card px-3 py-1.5">

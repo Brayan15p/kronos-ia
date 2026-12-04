@@ -278,7 +278,7 @@ export function keywords(s: string): string[] {
 
 /**
  * Palabras clave propias de cada paso. Se descartan las genéricas: las que aparecen en más de un
- * tercio de los pasos (p. ej. «pliegue» en un proceso de doblado), porque no distinguen ninguno.
+ * tercio de los pasos (p. ej. «tornillo» en un proceso de ensamble), porque no distinguen ninguno.
  */
 function stepKeywords(steps: readonly StepConfig[]): Map<number, Set<string>> {
   const per = steps.map((s) => keywords(s.name));
