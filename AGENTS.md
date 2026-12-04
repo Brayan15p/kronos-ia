@@ -36,7 +36,9 @@ El autor quiere saber qué agente modificó qué. Por eso:
 2. **Registro de agentes.** Añade una fila al final de la tabla de
    [`docs/AGENT_LOG.md`](docs/AGENT_LOG.md) en el mismo commit o PR:
    fecha (AAAA-MM-DD), agente, rama, resumen corto del cambio.
-3. **Trabaja en una rama propia** y abre un pull request hacia `main`; no hagas push directo a `main`.
+3. **Trabaja en una rama propia** (`feat/*`, `fix/*`, `chore/*`) y abre el pull request hacia **`dev`**.
+   Flujo de entornos: `dev` (desarrollo) → `qa` (aceptación) → `main` (producción). No hagas push
+   directo a `dev`, `qa` ni `main`. Detalle en [`docs/ALCANCE_Y_ENTORNOS.md`](docs/ALCANCE_Y_ENTORNOS.md).
    Los PR los revisa el autor (ver `.github/CODEOWNERS`).
 
 ## 3. Contexto técnico del proyecto
