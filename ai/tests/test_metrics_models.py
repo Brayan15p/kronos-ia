@@ -46,3 +46,11 @@ def test_segments_from_probs_and_review_flag():
     assert [x["label"] for x in s] == ["NA", "pick up leg"]
     assert s[0]["start_ms"] == 0 and s[1]["end_ms"] == 1750 and s[1]["needs_review"] is True
     assert s[1]["label_es"] == "Tomar pata"
+
+
+def test_multitask_outputs_are_sliced_for_actions():
+    from kronos_ai.training.train import predict
+    torch.manual_seed(0)
+    m = build("mstcn", 8, 3 + 4 + 2)  # 3 acciones + 4 verbos + 2 objetos
+    p = predict(m, np.random.randn(20, 8).astype(np.float32), 3)
+    assert p.shape == (20, 3) and np.allclose(p.sum(1), 1, atol=1e-5)

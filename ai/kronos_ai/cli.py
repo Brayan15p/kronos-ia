@@ -92,7 +92,10 @@ def cmd_extract(a):
 
 def cmd_train(a):
     from .training import train
-    train.run(a.encoder, a.model, yaml.safe_load(open(a.config)), smoke=a.smoke)
+    cfg = yaml.safe_load(open(a.config))
+    if a.seed is not None:
+        cfg["train"]["seed"] = a.seed
+    train.run(a.encoder, a.model, cfg, smoke=a.smoke, multitask=a.multitask)
 
 
 def cmd_infer(a):
@@ -115,7 +118,9 @@ def main():
     p = sp.add_parser("extract"); p.add_argument("--encoder", default="r3d_18"); p.add_argument("--limit", type=int)
     p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=cmd_extract)
     p = sp.add_parser("train"); p.add_argument("--encoder", default="r3d_18"); p.add_argument("--model", default="mstcn")
-    p.add_argument("--smoke", action="store_true"); p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=cmd_train)
+    p.add_argument("--smoke", action="store_true"); p.add_argument("--multitask", action="store_true")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=cmd_train)
     p = sp.add_parser("infer"); p.add_argument("video"); p.add_argument("--model-dir", default=str(paths.MODELS / "current")); p.set_defaults(f=cmd_infer)
     p = sp.add_parser("serve"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=8765); p.set_defaults(f=cmd_serve)
     a = ap.parse_args(); a.f(a)

@@ -16,9 +16,9 @@ import numpy as np
 import torch
 
 from .. import paths
-from ..datasets.ikea_asm import TAXONOMY_VERSION, load as load_ann
+from ..datasets.ikea_asm import TAXONOMY_VERSION, load as load_ann, verb_object_map
 from ..evaluation import metrics
-from ..features.extract import ENCODERS
+from ..features.extract import dim as enc_dim
 from ..models.heads import build, segmentation_loss
 from .data import load_sequences
 
@@ -37,11 +37,13 @@ def median_smooth(lab: np.ndarray, k: int = 5) -> np.ndarray:
     return out
 
 
-def predict(model, x: np.ndarray) -> np.ndarray:
+def predict(model, x: np.ndarray, n_classes: int | None = None) -> np.ndarray:
+    """Probabilidades de ACCIÓN (T, C). En multitarea, las salidas extra (verbo, objeto) se ignoran."""
     model.eval()
     with torch.no_grad():
-        o = model(torch.from_numpy(x.T[None]))[-1][0]  # última etapa: (C, T)
-    return torch.softmax(o, 0).numpy().T  # (T, C)
+        o = model(torch.from_numpy(x.T[None]))[-1][0]  # última etapa: (C[+V+O], T)
+    o = o[:n_classes] if n_classes else o
+    return torch.softmax(o, 0).numpy().T
 
 
 def calibrate_abstention(probs, ys, min_coverage: float = 0.8) -> float:
@@ -51,7 +53,7 @@ def calibrate_abstention(probs, ys, min_coverage: float = 0.8) -> float:
     return float(np.quantile(conf, 1 - min_coverage))
 
 
-def run(encoder: str, kind: str, cfg: dict, smoke: bool = False) -> dict:
+def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool = False) -> dict:
     tc = cfg["train"]
     seed_all(tc["seed"])
     classes = load_ann(paths.RAW / "action_annotations").classes
@@ -59,13 +61,20 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False) -> dict:
     by = {s: [v for v in seqs if seqs[v]["split"] == s] for s in ("train", "validation", "test")}
     if smoke:  # prueba de sobreajuste: 1 video, entrena y evalúa sobre el mismo
         by = {"train": by["train"][:1], "validation": by["train"][:1], "test": []}
-    C, D = len(classes), ENCODERS[encoder]["dim"]
-    model = build(kind, D, C)
+    C, D = len(classes), enc_dim(encoder)
+    vo = verb_object_map(paths.RAW / "action_annotations", classes) if multitask else None
+    V, O = (len(vo["verbs"]), len(vo["objects"])) if vo else (0, 0)
+    c2v = torch.tensor([a for a, _ in vo["class_to_vo"]]) if vo else None
+    c2o = torch.tensor([b for _, b in vo["class_to_vo"]]) if vo else None
+    model = build(kind, D, C + V + O)
     counts = np.bincount(np.concatenate([seqs[v]["y"] for v in by["train"]]), minlength=C) + 1
     w = torch.tensor((counts.sum() / counts) ** 0.5, dtype=torch.float32)
     w = w / w.mean()
     opt = torch.optim.Adam(model.parameters(), lr=tc["lr"], weight_decay=1e-4)
-    run_dir = paths.RUNS / f"{encoder}_{kind}{'_smoke' if smoke else ''}"
+    tag = f"{encoder}_{kind}{'_mt' if multitask else ''}"
+    if tc["seed"] != 42:  # corridas extra de varianza: no reemplazan el modelo principal
+        tag += f"_s{tc['seed']}"
+    run_dir = paths.RUNS / f"{tag}{'_smoke' if smoke else ''}"
     run_dir.mkdir(parents=True, exist_ok=True)
     from torch.utils.tensorboard import SummaryWriter
     tb = SummaryWriter(run_dir / "tb")
@@ -83,9 +92,14 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False) -> dict:
         tot = 0.0
         for v in order:
             x = torch.from_numpy(seqs[v]["x"].T[None]); y = torch.from_numpy(seqs[v]["y"][None])
-            loss = segmentation_loss(model(x), y, w, lam=0.15 if kind == "mstcn" else 0.0)
+            outs = model(x)
+            lam = 0.15 if kind == "mstcn" else 0.0
+            loss = segmentation_loss(outs[:, :, :C], y, w, lam=lam)
+            if multitask:  # tareas auxiliares con las anotaciones verbo+objeto de la base oficial
+                loss = loss + 0.5 * (segmentation_loss(outs[:, :, C:C + V], c2v[y], lam=0.0)
+                                     + segmentation_loss(outs[:, :, C + V:], c2o[y], lam=0.0))
             opt.zero_grad(); loss.backward(); opt.step(); tot += loss.item()
-        vp = [predict(model, seqs[v]["x"]).argmax(1) for v in by["validation"]]
+        vp = [predict(model, seqs[v]["x"], C).argmax(1) for v in by["validation"]]
         vm = metrics.evaluate(vp, [seqs[v]["y"] for v in by["validation"]], cfg["features"]["stride_s"], C, classes)
         score = vm["f1@25"] + vm["accuracy"] * 100
         history.append({"epoch": ep, "loss": tot / len(order), "val_acc": vm["accuracy"],
@@ -107,18 +121,20 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False) -> dict:
             break
     train_s = time.time() - t0
     model.load_state_dict(torch.load(run_dir / "best.pt", weights_only=True))
-    res = {"encoder": encoder, "head": kind, "taxonomy": TAXONOMY_VERSION, "smoke": smoke,
+    res = {"encoder": encoder, "head": kind, "multitask": multitask,
+           "verb_object": {"verbs": vo["verbs"], "objects": vo["objects"]} if vo else None, "taxonomy": TAXONOMY_VERSION, "smoke": smoke,
            "epochs_run": len(history), "train_seconds": round(train_s, 1),
            "n_videos": {k: len(v) for k, v in by.items()}, "history": history}
-    vprobs = [predict(model, seqs[v]["x"]) for v in by["validation"]]
+    vprobs = [predict(model, seqs[v]["x"], C) for v in by["validation"]]
     tau = calibrate_abstention(vprobs, None) if not smoke else 0.0
     res["validation"] = metrics.evaluate([p.argmax(1) for p in vprobs], [seqs[v]["y"] for v in by["validation"]],
                                          cfg["features"]["stride_s"], C, classes)
     res["abstention_threshold"] = tau
+    res["seed"] = tc["seed"]
     if by["test"]:
-        tprobs = [predict(model, seqs[v]["x"]) for v in by["test"]]
+        tprobs = [predict(model, seqs[v]["x"], C) for v in by["test"]]
         ys = [seqs[v]["y"] for v in by["test"]]
-        t1 = time.time(); _ = [predict(model, seqs[v]["x"]) for v in by["test"]]
+        t1 = time.time(); _ = [predict(model, seqs[v]["x"], C) for v in by["test"]]
         res["head_latency_ms_per_video"] = round((time.time() - t1) / len(by["test"]) * 1000, 2)
         res["test"] = metrics.evaluate([p.argmax(1) for p in tprobs], ys, cfg["features"]["stride_s"], C, classes)
         if kind == "linear":
@@ -130,11 +146,12 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False) -> dict:
                                   "accuracy_kept": float((yp[keep] == yt[keep]).mean()) if keep.any() else None,
                                   "accuracy_abstained_would_be": float((yp[~keep] == yt[~keep]).mean()) if (~keep).any() else None}
         # Guarda el modelo listo para inferencia (fuera de Git)
-        mdir = paths.MODELS / f"{encoder}_{kind}"
+        mdir = paths.MODELS / tag
         mdir.mkdir(parents=True, exist_ok=True)
         torch.save(model.state_dict(), mdir / "head.pt")
         (mdir / "config.json").write_text(json.dumps({
-            "model_version": f"kronos-har-{encoder}-{kind}-pilot-v0", "encoder": encoder, "head": kind,
+            "model_version": f"kronos-har-{tag.replace('_', '-')}-pilot-v0", "encoder": encoder, "head": kind,
+            "n_outputs": C + V + O, "multitask": multitask,
             "encoder_revision": None, "classes": classes, "taxonomy_version": TAXONOMY_VERSION,
             "features": cfg["features"], "abstention_threshold": tau,
             "provenance": "Experimental: entrenado con 11 videos de IKEA ASM (Lack_Side_Table, dev3). "
