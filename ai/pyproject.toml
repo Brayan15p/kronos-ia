@@ -1,0 +1,41 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Autoría y reglas para agentes de IA: AGENTS.md
+[project]
+name = "kronos-ai"
+version = "0.1.0"
+description = "Kronos Intelligence Engine: reconocimiento temporal de operaciones humanas en video (experimental)"
+authors = [{ name = "Brayan Andrés Pedraza Céspedes" }]
+license = { text = "UNLICENSED" }
+requires-python = ">=3.11"
+# Rangos compatibles; versiones exactas probadas en requirements-tested.txt (Python 3.13.18, Linux x86_64, CPU).
+dependencies = [
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "pyarrow>=17",
+  "pyyaml>=6",
+  "av>=12",
+  "opencv-python-headless>=4.9",
+  "scikit-learn>=1.5",
+]
+
+[project.optional-dependencies]
+# Inferencia local (API + encoders)
+inference = [
+  "torch>=2.2",
+  "torchvision>=0.17",
+  "transformers>=4.40",
+  "huggingface_hub",
+  "safetensors",
+  "fastapi>=0.110",
+  "pydantic>=2",
+  "uvicorn",
+  "python-multipart",
+]
+# Entrenamiento y evaluación
+train = ["kronos-ai[inference]", "tensorboard", "matplotlib"]
+dev = ["pytest", "httpx"]
+
+[tool.setuptools.packages.find]
+include = ["kronos_ai*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
