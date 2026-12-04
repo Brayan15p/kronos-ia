@@ -28,7 +28,7 @@ ejecuta `cd ai && python -m kronos_ai.cli diagnose` (imprime CPU, GPU, VRAM, CUD
 |---|---|---|
 | Descarga selectiva (20 videos, 2,35 GB) | ~15 min | — |
 | R3D-18 (Kinetics), 20 videos, CPU | 30–60 s por video (~16 min en total) | < 1 GB |
-| VideoMAE-base, CPU | ver `AI_EXPERIMENTS.md` | ~0,8 GB pico |
+| VideoMAE-base, 20 videos, CPU | 175–250 s por video (59,7 min en total) | ~0,8 GB pico |
 | MS-TCN++ sobre características (11 videos) | 12 s | < 1 GB |
 | Inferencia de la cabeza MS-TCN++ | 5,7 ms por video (sin contar el encoder) | — |
 | Análisis completo por la API (video de 79 s) | ~1–2 min en CPU | — |

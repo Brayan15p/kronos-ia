@@ -70,6 +70,14 @@ latinoamericana de manufactura manual.
   contra la horizontal de la imagen, así que una postura neutral daba "riesgo alto" (5). Ahora sigue
   a McAtamney & Corlett (1993), con sus tablas A, B y C: la postura neutral da 1–2 (aceptable).
 
+### Hecho (4 diciembre 2026)
+
+- **Kronos Intelligence Engine (experimental, `ai/`):** reconocimiento temporal de operaciones en
+  video grabado. Usa encoders congelados (R3D-18 y VideoMAE) más MS-TCN++, con API local y un panel
+  en Vision AI detrás de bandera. Piloto con IKEA ASM (Lack_Side_Table, dev3; 11/3/6 videos):
+  VideoMAE + MS-TCN++ logra 82,2 % de exactitud, F1@50 de 64,0 y Edit de 74,6 en el test oficial.
+  Es solo investigación (CC BY-NC). Detalle en `AI_EXPERIMENTS.md`.
+
 ## Ahora (0–2 meses): de demo a producto que se puede cobrar
 
 | # | Qué | Por qué | Esfuerzo |
