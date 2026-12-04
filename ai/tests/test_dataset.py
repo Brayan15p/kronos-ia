@@ -54,3 +54,23 @@ def test_frame_labels(synthetic_gt_segments):
     _, _, m = _man(synthetic_gt_segments)
     lab = ikea_asm.frame_labels(m, "Lack_Side_Table/0001_a", 50)
     assert lab[9] == 0 and lab[10] == lab[29] != 0 and lab[30] != lab[29]
+
+
+def test_verb_object_decomposition_from_official_db(tmp_path):
+    """Base SQLite SINTÉTICA con el mismo esquema que ikea_annotation_db_full."""
+    import sqlite3
+    con = sqlite3.connect(tmp_path / "ikea_annotation_db_full")
+    con.executescript("""
+        create table atomic_actions(id integer primary key, atomic_action text);
+        create table annotations(id integer primary key, video_id int, atomic_action_id int,
+                                 object_name text, starting_frame int, ending_frame int);
+        insert into atomic_actions values (1,'pick up ...'),(2,'spin leg'),(3,'flip ...');
+        insert into annotations values (1,1,1,'leg',0,5),(2,1,2,'',6,9),(3,1,3,'table top',10,12);
+    """)
+    con.commit()
+    m = ikea_asm.verb_object_map(tmp_path, ["NA", "flip table top", "pick up leg", "spin leg", "rare"])
+    v, o = m["verbs"], m["objects"]
+    pairs = [(v[a], o[b]) for a, b in m["class_to_vo"]]
+    assert pairs == [("NA", "ninguno"), ("flip", "table top"), ("pick up", "leg"),
+                     ("spin leg", "ninguno"), ("rare", "ninguno")]
+    assert m["unmatched"] == ["rare"]

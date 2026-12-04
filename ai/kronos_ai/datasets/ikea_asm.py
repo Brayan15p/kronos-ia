@@ -137,3 +137,31 @@ def frame_labels(manifest: pd.DataFrame, video_id: str, n_frames: int) -> np.nda
     for r in manifest[manifest.video_id == video_id].itertuples():
         lab[r.start_frame:min(r.end_frame, n_frames - 1) + 1] = r.action_id
     return lab
+
+
+def verb_object_map(ann_dir: Path, classes: list[str]) -> dict:
+    """Descompone cada etiqueta oficial en (verbo atómico, objeto) usando la base SQLite oficial
+    (tablas atomic_actions × objects). Ej.: "pick up leg" = "pick up ..." + "leg".
+    NA → ("NA", "ninguno"). Devuelve índices por clase para entrenar cabezas auxiliares."""
+    con = sqlite3.connect(Path(ann_dir) / "ikea_annotation_db_full")
+    pairs = set(con.execute(
+        "select aa.atomic_action, a.object_name from annotations a "
+        "join atomic_actions aa on aa.id = a.atomic_action_id"))
+    compose = {}
+    for verb, obj in pairs:
+        v = " ".join(verb.replace("...", "").split())
+        o = (obj or "").strip()
+        compose[" ".join(f"{v} {o}".split())] = (v, o or "ninguno")
+    verbs, objects, per_class = ["NA"], ["ninguno"], []
+    for c in classes:
+        if c == BACKGROUND:
+            vo = ("NA", "ninguno")
+        else:
+            vo = compose.get(c)
+            if vo is None:  # etiqueta sin par verbo+objeto en la base: se usa la etiqueta como verbo
+                vo = (c, "ninguno")
+        verbs += [vo[0]] if vo[0] not in verbs else []
+        objects += [vo[1]] if vo[1] not in objects else []
+        per_class.append((verbs.index(vo[0]), objects.index(vo[1])))
+    unmatched = [c for c in classes if c != BACKGROUND and c not in compose]
+    return {"verbs": verbs, "objects": objects, "class_to_vo": per_class, "unmatched": unmatched}

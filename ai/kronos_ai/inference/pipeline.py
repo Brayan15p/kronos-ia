@@ -37,7 +37,7 @@ def load_model(model_dir: Path):
     if not (model_dir / "config.json").exists() or not (model_dir / "head.pt").exists():
         raise ModelUnavailable(f"No hay un modelo entrenado en {model_dir}")
     cfg = json.loads((model_dir / "config.json").read_text())
-    head = build(cfg["head"], extract.ENCODERS[cfg["encoder"]]["dim"], len(cfg["classes"]))
+    head = build(cfg["head"], extract.dim(cfg["encoder"]), cfg.get("n_outputs", len(cfg["classes"])))
     head.load_state_dict(torch.load(model_dir / "head.pt", weights_only=True))  # formato seguro
     return cfg, head.eval()
 
@@ -65,12 +65,16 @@ def analyze(video: str | Path, model_dir: str | Path, progress=lambda f: None) -
     info = decode.probe(video)
     sha = hashlib.sha256(Path(video).read_bytes()).hexdigest()
     progress(0.05)
-    enc = extract.Encoder(cfg["encoder"])
-    f = extract.extract_video(Path(video), enc, cfg["features"], sha, paths.FEATURES / "inference")
+    zs = []
+    for name in cfg["encoder"].split("+"):  # fusión: misma rejilla de ventanas por encoder
+        enc = extract.Encoder(name)
+        zs.append(np.load(extract.extract_video(Path(video), enc, cfg["features"], sha,
+                                                paths.FEATURES / "inference")))
     progress(0.85)
-    z = np.load(f)
+    z = zs[0]
+    x = np.concatenate([q["feats"].astype(np.float32) for q in zs], 1)
     with torch.no_grad():
-        o = head(torch.from_numpy(z["feats"].astype(np.float32).T[None]))[-1][0]
+        o = head(torch.from_numpy(x.T[None]))[-1][0][:len(cfg["classes"])]
     probs = torch.softmax(o, 0).numpy().T
     dur = info["duration_s"] or float(z["centers_s"][-1])
     segs = segments_from_probs(probs, z["centers_s"], cfg["features"]["stride_s"], cfg["classes"],

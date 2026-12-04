@@ -23,7 +23,15 @@ ENCODERS = {
                "license": "BSD-3 (torchvision); pesos entrenados en Kinetics-400"},
     "videomae": {"dim": 768, "size": 224, "hf_id": "MCG-NJU/videomae-base-finetuned-kinetics",
                  "license": "CC BY-NC 4.0 (uso no comercial)"},
+    # Encoder por CUADRO (Apache-2.0: permite uso comercial). Cada cuadro se codifica una sola vez y la
+    # ventana se resume como [media de los 16 CLS, último − primero] → 2 × 384 = 768 dimensiones.
+    "dinov2": {"dim": 768, "size": 224, "hf_id": "facebook/dinov2-small", "per_frame": True,
+               "license": "Apache-2.0"},
 }
+
+
+def dim(encoder: str) -> int:
+    return sum(ENCODERS[e]["dim"] for e in encoder.split("+"))
 
 
 class Encoder:
@@ -38,6 +46,13 @@ class Encoder:
             self.mean = torch.tensor([0.43216, 0.394666, 0.37645]).view(1, 3, 1, 1, 1)
             self.std = torch.tensor([0.22803, 0.22145, 0.216989]).view(1, 3, 1, 1, 1)
             self.revision = self.spec["revision"]
+        elif name == "dinov2":
+            from huggingface_hub import model_info
+            from transformers import AutoModel
+            self.revision = model_info(self.spec["hf_id"]).sha
+            m = AutoModel.from_pretrained(self.spec["hf_id"], revision=self.revision)
+            self.mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+            self.std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
         else:
             from huggingface_hub import model_info
             from transformers import VideoMAEModel
@@ -47,6 +62,12 @@ class Encoder:
             self.mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 1, 3, 1, 1)  # ImageNet (procesador oficial)
             self.std = torch.tensor([0.229, 0.224, 0.225]).view(1, 1, 3, 1, 1)
         self.model = m.eval().to(self.device)
+
+    @torch.inference_mode()
+    def frames(self, imgs: np.ndarray) -> np.ndarray:
+        """imgs: (B, H, W, 3) uint8 → (B, 384) token CLS (solo encoders por cuadro)."""
+        x = (torch.from_numpy(imgs).float().div_(255).permute(0, 3, 1, 2) - self.mean) / self.std
+        return self.model(pixel_values=x.to(self.device)).pooler_output.float().cpu().numpy()
 
     @torch.inference_mode()
     def __call__(self, clips: np.ndarray) -> np.ndarray:
@@ -102,7 +123,11 @@ def extract_video(path: Path, enc: Encoder, cfg: dict, video_sha: str, out_dir: 
     fps_target = cfg["num_frames"] / cfg["window_s"]
     times, frames = _frames_at(path, fps_target, enc.spec["size"])
     centers, idx = windows(times, cfg["window_s"], cfg["stride_s"], cfg["num_frames"])
-    feats = [enc(frames[idx[i:i + batch]]) for i in range(0, len(idx), batch)]
+    if enc.spec.get("per_frame"):
+        emb = np.concatenate([enc.frames(frames[i:i + 32]) for i in range(0, len(frames), 32)])
+        feats = [np.concatenate([emb[idx].mean(1), emb[idx[:, -1]] - emb[idx[:, 0]]], 1)]
+    else:
+        feats = [enc(frames[idx[i:i + batch]]) for i in range(0, len(idx), batch)]
     out_dir.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out, feats=np.concatenate(feats).astype(np.float16), centers_s=centers,
                         meta=json.dumps({"video_sha256": video_sha, "encoder": enc.name,

@@ -27,6 +27,8 @@
 | ASFormer | NO EJECUTADO | | | | | | | | |
 | Ajuste fino de R3D-18 o VideoMAE | NO EJECUTADO (requiere GPU) | | | | | | | | |
 
+(La sección v2, al final, repite estas configuraciones con 3 semillas.)
+
 \* F1 macro sobre las 9 clases presentes en test. El error de frontera y el MAE de duración se calculan
 sobre los segmentos emparejados con IoU ≥ 0,5 (24 a 54 según el modelo).
 
@@ -97,3 +99,50 @@ python -m kronos_ai.report
 3. ASFormer como segunda cabeza temporal.
 4. Reintentar el I3D oficial cuando Drive libere la cuota, para tener la referencia del artículo.
 5. Grabar y etiquetar con el panel de revisión un primer proceso industrial propio.
+
+---
+
+## v2 (4 de diciembre de 2026): DINOv2, anotaciones verbo+objeto, fusión y semillas
+
+Mismo piloto y mismo test oficial (6 videos). Lo nuevo:
+- **DINOv2-small** (Apache-2.0, permite uso comercial): codifica cada cuadro una sola vez y resume la
+  ventana como [media, último − primero]. La extracción tomó ~49 s por video en CPU.
+- **Multitarea (`_mt`)**: usa las anotaciones de la base oficial `ikea_annotation_db_full`, que
+  descomponen cada acción en *verbo atómico + objeto* (33 acciones → 17 verbos y 10 objetos).
+  El modelo predice los tres niveles; la pérdida auxiliar pesa 0,5.
+- **Fusión** de VideoMAE y DINOv2 por concatenación.
+- **3 semillas** (42, 1, 2) por configuración. La tabla da media ± desviación estándar en test.
+
+| Configuración | Semillas | Exactitud | F1 macro | F1@10 | F1@25 | F1@50 | Edit |
+|---|---|---|---|---|---|---|---|
+| VideoMAE + MS-TCN++ | 3 | 82,2 ± 1,5 | 41,6 ± 4,5 | 81,4 ± 4,1 | 79,8 ± 5,1 | **66,8 ± 4,9** | 74,3 ± 3,3 |
+| VideoMAE + MS-TCN++ + verbo/objeto | 3 | 81,9 ± 1,2 | **43,1 ± 1,2** | **83,7 ± 3,7** | 79,8 ± 5,2 | 62,0 ± 4,5 | 75,3 ± 3,5 |
+| **VideoMAE + DINOv2 + MS-TCN++ + verbo/objeto** | 3 | 81,9 ± 1,1 | 42,8 ± 2,1 | 83,5 ± 3,6 | 79,2 ± 3,1 | 63,5 ± 1,7 | **78,6 ± 1,8** |
+| DINOv2 + MS-TCN++ | 3 | 75,9 ± 1,3 | 31,0 ± 0,9 | 62,2 ± 1,4 | 56,4 ± 2,5 | 38,6 ± 1,2 | 62,0 ± 1,5 |
+| DINOv2 + MS-TCN++ + verbo/objeto | 3 | 76,3 ± 0,3 | 33,5 ± 2,4 | 64,3 ± 4,4 | 58,5 ± 2,9 | 43,5 ± 2,7 | 62,5 ± 5,8 |
+| DINOv2 + lineal | 1 | 26,5 | 14,4 | 17,7 | 14,6 | 6,1 | 24,5 |
+
+### Lectura honesta
+1. **Las anotaciones verbo+objeto ayudan poco y no de forma concluyente** con 11 videos de
+   entrenamiento. Con VideoMAE suben el F1 macro y el Edit (+1,5 y +1,0) y estabilizan el F1 macro
+   (desviación de 4,5 a 1,2), pero bajan el F1@50 (−4,8). Las diferencias caen dentro de una
+   desviación estándar. Con DINOv2 el F1@50 sube +4,9 (≈ 2 desviaciones). Es lógico: la ventaja de
+   compartir verbos y objetos debería crecer con más muebles, porque el verbo "pick up" se repite
+   entre pata, tablero y paneles.
+2. **La fusión VideoMAE + DINOv2 da el mejor Edit (78,6 ± 1,8)**: la secuencia de operaciones sale más
+   limpia y estable, aunque no mejora el F1@50.
+3. **DINOv2 solo (la opción comercial) queda por debajo de VideoMAE**: F1@50 de 43,5 frente a 66,8.
+   Un encoder de imagen pierde el movimiento fino que capta un encoder de video. Es el principal
+   argumento para el siguiente paso: un encoder de video con licencia comercial, o foveación en las
+   manos.
+4. **DINOv2 + lineal falla (26,5 %).** Lo más probable es que sus características sin normalizar
+   (CLS + diferencias) no le sirvan a una capa lineal; MS-TCN++ sí las aprovecha. Lo siguiente es
+   estandarizar las características con estadísticas de entrenamiento. No se ajustó nada mirando el
+   test.
+5. La ventaja de VideoMAE sobre R3D-18 se mantiene con varias semillas (R3D-18 solo tiene 1 semilla).
+
+### Anotaciones de pose: NO EJECUTADO
+El zip oficial `pose_annotations.zip` (7,06 GB) está en Google Drive, que siguió respondiendo
+"cuota excedida" a las lecturas por rango. Alternativa ya disponible: extraer la pose con MediaPipe,
+el mismo que usa Kronos en el navegador, para que entrenamiento y uso real vean la misma
+representación.
