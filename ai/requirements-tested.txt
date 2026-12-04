@@ -1,0 +1,21 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Versiones exactas probadas el 2026-12-04 (Python 3.13.18, CPU).
+av==19.0.2
+fastapi==0.165.1
+httpx==0.29.0
+huggingface_hub==2.5.0
+matplotlib==3.11.2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pandas==3.1.2
+pyarrow==26.0.1
+pydantic==2.14.4
+pytest==9.2.0
+python-multipart==0.0.34
+PyYAML==6.0.4
+safetensors==0.8.0
+scikit-learn==1.9.1
+tensorboard==2.22.0
+torch==2.15.0
+torchvision==0.29.2
+transformers==5.25.1
+uvicorn==0.55.0

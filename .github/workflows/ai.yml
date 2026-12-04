@@ -1,0 +1,24 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Pruebas CPU del motor de IA (sin dataset ni entrenamiento grande).
+name: AI engine
+
+on:
+  push:
+    branches: [main]
+    paths: ["ai/**", ".github/workflows/ai.yml"]
+  pull_request:
+    paths: ["ai/**", ".github/workflows/ai.yml"]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[inference,dev]"
+      - run: python -m pytest -q

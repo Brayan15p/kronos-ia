@@ -6,26 +6,26 @@ description = "Kronos Intelligence Engine: reconocimiento temporal de operacione
 authors = [{ name = "Brayan Andrés Pedraza Céspedes" }]
 license = { text = "UNLICENSED" }
 requires-python = ">=3.11"
-# Versiones probadas el 2026-12-04 (Python 3.13.18, Linux x86_64, CPU).
+# Rangos compatibles; versiones exactas probadas en requirements-tested.txt (Python 3.13.18, Linux x86_64, CPU).
 dependencies = [
-  "numpy==2.5.5",
+  "numpy>=1.26",
   "pandas>=2.2",
   "pyarrow>=17",
   "pyyaml>=6",
-  "av==19.0.2",
-  "opencv-python-headless==5.1.0.*",
+  "av>=12",
+  "opencv-python-headless>=4.9",
   "scikit-learn>=1.5",
 ]
 
 [project.optional-dependencies]
 # Inferencia local (API + encoders)
 inference = [
-  "torch==2.15.0",
-  "torchvision==0.29.2",
-  "transformers==5.25.1",
+  "torch>=2.2",
+  "torchvision>=0.17",
+  "transformers>=4.40",
   "huggingface_hub",
   "safetensors",
-  "fastapi==0.165.1",
+  "fastapi>=0.110",
   "pydantic>=2",
   "uvicorn",
   "python-multipart",
