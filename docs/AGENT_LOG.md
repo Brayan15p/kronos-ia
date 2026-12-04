@@ -30,3 +30,4 @@ Para ver los commits de cada agente: `git log --grep="^Agent:"` o `git log --for
 | 2026-12-04 | Claude Code | `feat/kronos-ie-v2` | Engine v2: DINOv2 (Apache-2.0), tareas auxiliares verbo+objeto desde la base oficial, fusión VideoMAE+DINOv2, 3 semillas y hoja de modelos (AI_MODELS_ROADMAP.md) |
 | 2026-12-04 | Claude Code | `chore/quitar-grullas` | Se quita todo el contenido de la grulla de origami: plantilla, pasos por defecto (ahora ensamble de módulo electrónico), criterios de calidad, defectos, imagen del operario (esquema neutro), PDF y documentos de resultados |
 | 2026-12-04 | Claude Code | `feat/foveacion-manos` | Fase 3: foveación guiada por manos (Keypoint R-CNN + DINOv2) y esqueleto como modalidad; 15 corridas (3 semillas). hands_dino: F1@50 43,5 → 58,2 en la cadena comercial |
+| 2026-12-04 | Claude Code | `feat/foco-vision-ai` | Foco en Vision AI: 6 módulos visibles por defecto, 21 detrás del interruptor «Módulos avanzados» (sin borrar código) |
