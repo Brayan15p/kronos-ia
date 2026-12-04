@@ -1,0 +1,21 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Piloto técnico IKEA ASM.
+dataset:
+  furniture: Lack_Side_Table
+  camera: dev3            # única cámara del zip oficial "RGB_top" (verificado en la base de anotaciones)
+  n_train: 14             # split oficial "training"; validación se deriva de aquí
+  n_test: 6               # split oficial "testing"
+  n_val: 3
+  max_download_gb: 5.0
+  selection: smallest     # los videos más livianos de cada split (presupuesto de descarga)
+features:
+  window_s: 2.0
+  stride_s: 0.5
+  num_frames: 16
+  size: 224
+  seed: 42
+  encoders: [r3d_18, videomae]
+train:
+  seed: 42
+  epochs: 200
+  patience: 25
+  lr: 0.001

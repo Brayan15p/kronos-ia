@@ -28,3 +28,6 @@ dist-ssr
 scripts/train-actions/data/
 scripts/train-actions/out/
 __pycache__/
+ai/**/__pycache__/
+*.egg-info/
+.venv/
