@@ -5,7 +5,7 @@
 | Campo | Valor |
 |---|---|
 | Modelos | `kronos-har-{r3d_18,videomae}-{linear,mstcn}-pilot-v0` |
-| Recomendado para pruebas | `videomae_mstcn` (mejor en test); `r3d_18_mstcn` si importa la licencia o la velocidad |
+| Recomendado para pruebas | `videomae+dinov2_mstcn_mt` (mejor Edit, 3 semillas) o `videomae_mstcn` (mejor F1@50); `dinov2_mstcn_mt` es la única cadena con encoder de licencia comercial (Apache-2.0), aunque sigue entrenada con datos NC |
 | Tarea | Segmentación temporal de operaciones de ensamblaje en video RGB grabado |
 | Entrada | Video (`mp4`, `mov`, `avi`, `mkv`, `webm`); se muestrea a 8 fps en ventanas de 2 s cada 0,5 s |
 | Salida | Segmentos `{start_ms, end_ms, duration_ms, label, label_es, confidence, needs_review}` |
