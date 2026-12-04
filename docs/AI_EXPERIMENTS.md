@@ -146,3 +146,48 @@ El zip oficial `pose_annotations.zip` (7,06 GB) está en Google Drive, que sigui
 "cuota excedida" a las lecturas por rango. Alternativa ya disponible: extraer la pose con MediaPipe,
 el mismo que usa Kronos en el navegador, para que entrenamiento y uso real vean la misma
 representación.
+
+---
+
+## v3 (4 de diciembre de 2026): foveación en las manos y esqueleto
+
+Esta fase pone a prueba la idea de la **visión foveada** (ver `AI_MODELS_ROADMAP.md`): gastar el
+cómputo donde ocurre la operación.
+- **Pose:** Keypoint R-CNN de torchvision (BSD-3, pesos COCO), a 2 fps sobre cuadros de 320 px.
+  Detectó persona en el 100 % de los cuadros muestreados. MediaPipe en Python no se pudo usar porque
+  necesita `libEGL`, que el contenedor no tiene y no se instaló en el sistema. Las anotaciones de
+  pose oficiales siguen bloqueadas por la cuota de Drive.
+- **`hands_dino`:** recorte cuadrado alrededor de codos y muñecas (margen del 60 %, mínimo 25 % del
+  cuadro), codificado con DINOv2-small, en ventanas de [media, último − primero].
+- **`pose`:** 9 puntos del tren superior, normalizados por hombros, con su media, desviación y
+  velocidad por ventana (81 dimensiones).
+- Extracción: **45 min en CPU** para los 20 videos. Todas las corridas usan MS-TCN++ multitarea
+  (verbo+objeto) con 3 semillas.
+
+| Configuración | Licencias del encoder | Exactitud | F1 macro | F1@25 | F1@50 | Edit |
+|---|---|---|---|---|---|---|
+| DINOv2, cuadro completo (v2) | Apache-2.0 | 76,3 ± 0,3 | 33,5 ± 2,4 | 58,5 ± 2,9 | 43,5 ± 2,7 | 62,5 ± 5,8 |
+| Solo esqueleto (`pose`) | BSD-3 | 75,1 ± 2,1 | 35,7 ± 2,4 | 58,8 ± 3,2 | 44,8 ± 3,3 | 67,9 ± 0,3 |
+| **DINOv2 foveado en manos (`hands_dino`)** | Apache-2.0 + BSD-3 | **80,0 ± 0,4** | **38,7 ± 0,7** | **72,4 ± 2,4** | **58,2 ± 3,8** | **72,5 ± 2,7** |
+| DINOv2 completo + manos | Apache-2.0 + BSD-3 | 78,6 ± 1,4 | 39,4 ± 2,0 | 69,2 ± 5,0 | 53,9 ± 3,1 | 70,4 ± 5,5 |
+| DINOv2 completo + manos + esqueleto | Apache-2.0 + BSD-3 | 78,5 ± 1,2 | 39,4 ± 1,8 | 69,4 ± 2,6 | 53,9 ± 3,1 | 67,4 ± 4,8 |
+| VideoMAE + DINOv2 (v2) | CC BY-NC | 81,9 ± 1,1 | 42,8 ± 2,1 | 79,2 ± 3,1 | 63,5 ± 1,7 | 78,6 ± 1,8 |
+| **VideoMAE + DINOv2 + manos + esqueleto** | CC BY-NC | **83,4 ± 1,0** | **45,3 ± 0,8** | 79,3 ± 2,5 | 65,3 ± 5,5 | 74,8 ± 3,8 |
+| VideoMAE (v2, referencia) | CC BY-NC | 82,2 ± 1,5 | 41,6 ± 4,5 | 79,8 ± 5,1 | 66,8 ± 4,9 | 74,3 ± 3,3 |
+
+### Conclusiones
+1. **La foveación en las manos es la mejora más grande de todo el proyecto en la cadena con licencia
+   comercial.** El mismo encoder (DINOv2-small), mirando solo la región de las manos, sube el F1@50
+   en +14,7 puntos (43,5 → 58,2) y el Edit en +10 (62,5 → 72,5). Es más de 3 desviaciones estándar.
+   Cierra cerca de dos tercios de la brecha con VideoMAE (66,8), que es no comercial.
+2. **Añadir el cuadro completo a las manos empeora** el resultado (58,2 → 53,9). El contexto global
+   mete ruido (fondo, otras personas, iluminación) cuando hay tan pocos videos de entrenamiento.
+3. **El esqueleto solo** rinde como el DINOv2 de cuadro completo en F1@50 (44,8), pero da una
+   secuencia más limpia (Edit 67,9 con desviación de 0,3). Es una señal barata y es la misma que
+   Kronos ya calcula en el navegador con MediaPipe.
+4. **Con encoders no comerciales**, sumar manos y esqueleto da la mejor exactitud (83,4) y el mejor
+   F1 macro (45,3, el que más premia las clases raras). F1@50 y Edit quedan dentro de una desviación
+   estándar del mejor.
+5. Recomendación de producto: **`hands_dino` + MS-TCN++ multitarea** como cadena comercial, siempre
+   reentrenada con video propio. Siguientes pasos: un encoder de video comercial sobre el recorte de
+   las manos y la memoria de operaciones.

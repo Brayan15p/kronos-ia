@@ -29,7 +29,7 @@ dura y en qué orden. Eso pide tres piezas, y cada una de la lista encaja en un 
 
 | Línea | ¿Sirve a Kronos? | Experimento concreto | Licencia |
 |---|---|---|---|
-| **Visión foveada** (FoVT, FAVE) | **Sí, mucho.** En ensamblaje la información está en las manos | **Foveación guiada por manos**: MediaPipe (ya en Kronos) localiza las manos, se recorta esa región en alta resolución y se codifica junto con la vista global. Gasta cómputo solo donde ocurre la operación | La de cada encoder |
+| **Visión foveada** (FoVT, FAVE) | **Sí, mucho. Validado (v3):** F1@50 de 43,5 a 58,2 con el mismo encoder comercial (`AI_EXPERIMENTS.md`) | **Foveación guiada por manos**: MediaPipe (ya en Kronos) localiza las manos, se recorta esa región en alta resolución y se codifica junto con la vista global. Gasta cómputo solo donde ocurre la operación | La de cada encoder |
 | **Memoria asociativa** (DuSAM) | **Sí.** Cada planta tiene operaciones propias | **Memoria de operaciones**: guardar embeddings de 1–3 ciclos enseñados por el supervisor y reconocer por vecino más cercano, sin reentrenar. Es la evolución neural del "enseñar el método" con DTW | Propia |
 | **Mamba / SSM** | Sí, **en el modelo temporal**: un turno de 8 h son 57 600 pasos de 0,5 s | Cabeza temporal SSM frente a MS-TCN++ en videos largos | Verificar caso por caso (MambaVision: no comercial) |
 | **JEPA / world models** (V-JEPA 2) | Sí, a mediano plazo: predecir el siguiente paso y detectar desviaciones del método | Encoder V-JEPA 2 congelado en lugar de VideoMAE | Verificar antes de usar |
