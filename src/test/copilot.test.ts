@@ -237,14 +237,14 @@ describe("calidad y focos de defectos", () => {
     criteria: [{ name: "Sin rasgaduras", passed: !failing.has(c.id) }], timestamp: new Date(0),
   }));
   const defects: DefectRecord[] = cycles.slice(0, 3).map((c) => ({
-    id: `d-${c.id}`, cycleId: c.id, operatorId: 1, type: "Rasgadura del papel", severity: "moderado", description: "", timestamp: new Date(0),
+    id: `d-${c.id}`, cycleId: c.id, operatorId: 1, type: "Fijación floja", severity: "moderado", description: "", timestamp: new Date(0),
   }));
   const r = analyzePlant(snap({ operators: [op(1), op(2)], cycles, qualityChecks: checks, defects }));
 
   it("tasa × unidades × valor del producto = 30 % × 1000 × 5000", () => {
     const q = byId(r, "calidad-global")!;
     expect(q.impact.monthlyCOP).toBeCloseTo(0.3 * 1000 * 5000, 6);
-    expect(q.diagnosis).toMatch(/Rasgadura del papel/);
+    expect(q.diagnosis).toMatch(/Fijación floja/);
     expect(q.confidence).toBe("media"); // 20 inspecciones
   });
 

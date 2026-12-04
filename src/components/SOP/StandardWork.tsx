@@ -291,7 +291,7 @@ const StandardWork: React.FC = () => {
           </button>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {text("proceso", "Proceso", "Ej.: Ensamble de grulla")}
+          {text("proceso", "Proceso", "Ej.: Ensamble de módulo")}
           {text("puesto", "Puesto / estación", "Como en el Paquete SG-SST", "text", "sop-puestos")}
           {text("version", "Versión", "1")}
           {text("fecha", "Fecha", "", "date")}

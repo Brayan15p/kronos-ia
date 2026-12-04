@@ -25,7 +25,7 @@ Tres cambios principales: (1) zonas configurables para medir solo luz, solo soni
 
 **Archivo: `src/components/Workspace3DModel.tsx**`
 
-- Copiar la imagen del operario a `src/assets/operario-origami.png`
+- Copiar la imagen del operario a `src/assets/estacion-trabajo.svg (esquema neutro)`
 - Reemplazar el Canvas 3D por una vista 2D con la imagen como fondo
 - Mantener la funcionalidad de colocar puntos de medición sobre la imagen (click para poner punto, editar lux/dB)
 - Puntos representados como círculos SVG/HTML superpuestos con colores de cumplimiento

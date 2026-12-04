@@ -8,7 +8,7 @@ import { lastTableY, withPdfSafeText } from "@/lib/pdf";
 
 const PDFReport: React.FC = () => {
   const { cycles, defects, qualityChecks, operators, costConfig, steps } = useTimeStudy();
-  const CRANE_STEPS = steps;
+  const STUDY_STEPS = steps;
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -47,7 +47,7 @@ const PDFReport: React.FC = () => {
       suggestions.push(`Defecto más frecuente: "${top[0]}" (${top[1]}x). Aplicar 5 Porqués para causa raíz.`);
     }
 
-    const stepAvgs = CRANE_STEPS.map((step) => {
+    const stepAvgs = STUDY_STEPS.map((step) => {
       const times = cycles.flatMap((c) => c.steps).filter((s) => s.stepNumber === step.number).map((s) => s.duration);
       return { ...step, avg: times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0 };
     }).filter((s) => s.avg > 0);
@@ -309,7 +309,7 @@ const PDFReport: React.FC = () => {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9.5);
     doc.setTextColor(235, 252, 255);
-    doc.text("Proceso: Grulla de Origami (12 pasos)", M, 21);
+    doc.text(`Proceso: ${STUDY_STEPS.length} pasos`, M, 21);
     doc.setFontSize(8.5);
     doc.text(
       `Fecha: ${new Date().toLocaleDateString("es-ES")}    |    Operarios: ${operators.length}    |    Ciclos: ${cycles.length}`,
@@ -389,7 +389,7 @@ const PDFReport: React.FC = () => {
     }
 
     // ───────── 5) Tiempos por paso · cuello de botella ─────────
-    const stepAverages = CRANE_STEPS
+    const stepAverages = STUDY_STEPS
       .map((step) => {
         const times = cycles.flatMap((c) => c.steps).filter((s) => s.stepNumber === step.number).map((s) => s.duration);
         const avg = times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0;

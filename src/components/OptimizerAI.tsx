@@ -13,7 +13,7 @@ interface Suggestion {
 
 const OptimizerAI: React.FC = () => {
   const { cycles, defects, qualityChecks, operators, costConfig, steps } = useTimeStudy();
-  const CRANE_STEPS = steps;
+  const STUDY_STEPS = steps;
 
   const suggestions = useMemo<Suggestion[]>(() => {
     const result: Suggestion[] = [];
@@ -36,7 +36,7 @@ const OptimizerAI: React.FC = () => {
     }
 
     // Step bottleneck detection
-    const stepAvgs = CRANE_STEPS.map((step) => {
+    const stepAvgs = STUDY_STEPS.map((step) => {
       const times = cycles.flatMap((c) => c.steps).filter((s) => s.stepNumber === step.number).map((s) => s.duration);
       return { ...step, avg: times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0 };
     }).filter((s) => s.avg > 0);
@@ -148,7 +148,7 @@ const OptimizerAI: React.FC = () => {
     });
 
     return result;
-  }, [cycles, defects, qualityChecks, operators, costConfig, CRANE_STEPS]);
+  }, [cycles, defects, qualityChecks, operators, costConfig, STUDY_STEPS]);
 
   const isUnlocked = cycles.length >= 10;
 

@@ -16,26 +16,6 @@ const numbered = (steps: [string, string][]): StepConfig[] =>
 /** Plantillas de procesos manuales típicos para arrancar un estudio sin configurar desde cero. */
 export const PROCESS_TEMPLATES: ProcessTemplate[] = [
   {
-    id: "origami",
-    name: "Grulla de origami (demo)",
-    sector: "Didáctico",
-    targetCycleTime: 120,
-    steps: numbered([
-      ["✂️", "Corte del papel"],
-      ["📐", "Primer pliegue diagonal"],
-      ["📐", "Segundo pliegue diagonal"],
-      ["🔲", "Pliegue base cuadrada"],
-      ["🔺", "Pliegues laterales sup."],
-      ["🌸", "Pliegue pétalo superior"],
-      ["🔻", "Pliegues laterales inf."],
-      ["🌸", "Pliegue pétalo inferior"],
-      ["🦢", "Formación del cuello"],
-      ["🪶", "Formación de la cola"],
-      ["👑", "Formación de la cabeza"],
-      ["🕊️", "Apertura de alas"],
-    ]),
-  },
-  {
     id: "confeccion-camiseta",
     name: "Camiseta básica",
     sector: "Confección",

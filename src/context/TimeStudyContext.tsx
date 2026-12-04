@@ -22,18 +22,13 @@ export interface StepConfig {
 }
 
 export const DEFAULT_STEPS: StepConfig[] = [
-  { number: 1, name: "Corte del papel", emoji: "✂️" },
-  { number: 2, name: "Primer pliegue diagonal", emoji: "📐" },
-  { number: 3, name: "Segundo pliegue diagonal", emoji: "📐" },
-  { number: 4, name: "Pliegue base cuadrada", emoji: "🔲" },
-  { number: 5, name: "Pliegues laterales sup.", emoji: "🔺" },
-  { number: 6, name: "Pliegue pétalo superior", emoji: "🌸" },
-  { number: 7, name: "Pliegues laterales inf.", emoji: "🔻" },
-  { number: 8, name: "Pliegue pétalo inferior", emoji: "🌸" },
-  { number: 9, name: "Formación del cuello", emoji: "🦢" },
-  { number: 10, name: "Formación de la cola", emoji: "🪶" },
-  { number: 11, name: "Formación de la cabeza", emoji: "👑" },
-  { number: 12, name: "Apertura de alas", emoji: "🕊️" },
+  { number: 1, name: "Tomar carcasa", emoji: "📦" },
+  { number: 2, name: "Insertar tarjeta (PCB)", emoji: "🔌" },
+  { number: 3, name: "Conectar cableado", emoji: "🔌" },
+  { number: 4, name: "Atornillar (4 tornillos)", emoji: "🪛" },
+  { number: 5, name: "Colocar tapa", emoji: "🔲" },
+  { number: 6, name: "Prueba funcional", emoji: "🧪" },
+  { number: 7, name: "Etiquetar", emoji: "🏷️" },
 ];
 
 export interface StepTiming {

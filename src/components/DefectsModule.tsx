@@ -4,14 +4,14 @@ import { AlertTriangle, Plus } from "lucide-react";
 import { useTimeStudy, DefectRecord } from "@/context/TimeStudyContext";
 
 const DEFECT_TYPES = [
-  "Pliegue desalineado",
-  "Rasgadura del papel",
-  "Asimetría en alas",
-  "Base inestable",
-  "Cuello mal formado",
-  "Cola irregular",
+  "Pieza faltante",
+  "Ensamble incompleto",
+  "Fijación floja",
+  "Daño superficial",
+  "Dimensión fuera de tolerancia",
+  "Falla en prueba funcional",
+  "Etiqueta incorrecta",
   "Acabado deficiente",
-  "Proporciones incorrectas",
 ];
 
 const SEVERITY_COLORS = {

@@ -8,7 +8,7 @@ const CHART_COLORS = ["hsl(185,100%,50%)", "hsl(265,80%,62%)", "hsl(40,95%,55%)"
 
 const Dashboard: React.FC = () => {
   const { cycles, defects, qualityChecks, operators, costConfig, steps } = useTimeStudy();
-  const CRANE_STEPS = steps;
+  const STUDY_STEPS = steps;
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -38,7 +38,7 @@ const Dashboard: React.FC = () => {
   });
 
   // Step avg across all
-  const stepData = CRANE_STEPS.map((step) => {
+  const stepData = STUDY_STEPS.map((step) => {
     const times = cycles.flatMap((c) => c.steps).filter((s) => s.stepNumber === step.number).map((s) => s.duration);
     const avg = times.length > 0 ? times.reduce((a, b) => a + b, 0) / times.length : 0;
     return { step: `P${step.number}`, avg: Number(avg.toFixed(1)), name: step.name };
