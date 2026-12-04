@@ -25,6 +25,9 @@ ENCODERS = {
                  "license": "CC BY-NC 4.0 (uso no comercial)"},
     # Encoder por CUADRO (Apache-2.0: permite uso comercial). Cada cuadro se codifica una sola vez y la
     # ventana se resume como [media de los 16 CLS, último − primero] → 2 × 384 = 768 dimensiones.
+    # Foveación en manos (ver features/hands.py): DINOv2 sobre el recorte de las manos y esqueleto.
+    "hands_dino": {"dim": 768, "license": "Apache-2.0 (DINOv2) + BSD-3 (torchvision Keypoint R-CNN)", "derived": True},
+    "pose": {"dim": 81, "license": "BSD-3 (torchvision Keypoint R-CNN, pesos COCO)", "derived": True},
     "dinov2": {"dim": 768, "size": 224, "hf_id": "facebook/dinov2-small", "per_frame": True,
                "license": "Apache-2.0"},
 }
@@ -105,6 +108,12 @@ def windows(times: np.ndarray, window_s: float, stride_s: float, num_frames: int
     offs = np.linspace(-window_s / 2, window_s / 2, num_frames, endpoint=False) + window_s / num_frames / 2
     idx = np.searchsorted(times, np.clip(centers[:, None] + offs[None], 0, dur))
     return centers, np.clip(idx, 0, len(times) - 1)
+
+
+def cache_key_raw(video_sha: str, name: str, revision: str, cfg: dict) -> str:
+    s = json.dumps({"v": video_sha, "enc": name, "rev": revision,
+                    **{k: cfg[k] for k in ("window_s", "stride_s", "num_frames")}}, sort_keys=True)
+    return hashlib.sha256(s.encode()).hexdigest()[:16]
 
 
 def cache_key(video_sha: str, enc: Encoder, cfg: dict) -> str:

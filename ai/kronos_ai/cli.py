@@ -87,7 +87,11 @@ def cmd_prepare(a):
 def cmd_extract(a):
     from .features import extract
     cfg = yaml.safe_load(open(a.config))["features"]
-    extract.run(a.encoder, cfg, limit=a.limit)
+    if a.encoder == "hands":  # produce "hands_dino" y "pose" en una sola pasada
+        from .features import hands
+        hands.run(cfg, limit=a.limit)
+    else:
+        extract.run(a.encoder, cfg, limit=a.limit)
 
 
 def cmd_train(a):
