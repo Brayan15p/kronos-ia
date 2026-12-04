@@ -1,5 +1,6 @@
 /* © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Autoría y reglas para agentes de IA: AGENTS.md */
 import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { DEFAULT_MODULE, isAdvancedEnabled, isModuleVisible, setAdvancedEnabled } from "@/lib/modules";
 import {
   Timer, ClipboardCheck, AlertTriangle, BarChart3, FileDown,
   Trash2, DollarSign, Dice5, Brain, TrendingUp, Plus, X,
@@ -44,8 +45,8 @@ type TabId = "timer" | "manual" | "steps" | "cost" | "montecarlo" | "dashboard" 
 
 // Navegación por tarea: medir → analizar → mejorar → reportar, con SST como vertical propia.
 const TABS: { id: TabId; label: string; icon: React.ElementType; category: string }[] = [
-  { id: "timer", label: "Cronómetro", icon: Timer, category: "Medir" },
   { id: "vision-ai", label: "Vision AI", icon: ScanEye, category: "Medir" },
+  { id: "timer", label: "Cronómetro", icon: Timer, category: "Medir" },
   { id: "manual", label: "Entrada Manual", icon: PenLine, category: "Medir" },
   { id: "quality", label: "Calidad", icon: ClipboardCheck, category: "Medir" },
   { id: "defects", label: "Defectos", icon: AlertTriangle, category: "Medir" },
@@ -79,7 +80,7 @@ const isTabId = (v: string): v is TabId => TABS.some((t) => t.id === v);
 function useTabFromHash(): [TabId, (t: TabId) => void] {
   const read = (): TabId => {
     const h = window.location.hash.replace(/^#\/?/, "");
-    return isTabId(h) ? h : "timer";
+    return isTabId(h) ? h : DEFAULT_MODULE;
   };
   const [tab, setTab] = useState<TabId>(read);
   useEffect(() => {
@@ -103,6 +104,16 @@ const ModuleFallback = () => (
 
 const AppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useTabFromHash();
+  // Foco en Vision AI: los módulos fuera de alcance solo aparecen con «Módulos avanzados».
+  const [advanced, setAdvanced] = useState(isAdvancedEnabled);
+  const visibleTabs = TABS.filter((t) => isModuleVisible(t.id, advanced));
+  useEffect(() => {
+    if (!isModuleVisible(activeTab, advanced)) setActiveTab(DEFAULT_MODULE);
+  }, [activeTab, advanced, setActiveTab]);
+  const toggleAdvanced = () => {
+    setAdvancedEnabled(!advanced);
+    setAdvanced(!advanced);
+  };
   // En pantallas pequeñas el menú arranca recogido para dejar espacio al contenido.
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
   const study = useTimeStudy();
@@ -157,7 +168,7 @@ const AppContent: React.FC = () => {
     setShowAddOp(false);
   };
 
-  const categories = [...new Set(TABS.map((t) => t.category))];
+  const categories = [...new Set(visibleTabs.map((t) => t.category))];
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -190,7 +201,7 @@ const AppContent: React.FC = () => {
                 <p className="text-[10px] uppercase tracking-widest text-muted-foreground/60 font-semibold px-3 mb-1.5">{cat}</p>
               )}
               <div className="space-y-0.5">
-                {TABS.filter((t) => t.category === cat).map((tab) => {
+                {visibleTabs.filter((t) => t.category === cat).map((tab) => {
                   const Icon = tab.icon;
                   const isActive = activeTab === tab.id;
                   return (
@@ -219,6 +230,15 @@ const AppContent: React.FC = () => {
               </div>
             </div>
           )}
+          <button
+            onClick={toggleAdvanced}
+            className="sidebar-item w-full mb-1"
+            title={advanced ? "Ocultar módulos avanzados" : "Mostrar módulos avanzados"}
+            aria-pressed={advanced}
+          >
+            <Settings2 className="w-4 h-4 flex-shrink-0" />
+            {sidebarOpen && <span className="truncate">{advanced ? "Ocultar módulos avanzados" : "Módulos avanzados"}</span>}
+          </button>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
             className="sidebar-item w-full justify-center"
