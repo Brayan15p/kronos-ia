@@ -12,8 +12,10 @@ import CalibrationPanel from './CalibrationPanel';
 import AutoCyclePanel from './AutoCyclePanel';
 import ExpertReviewPanel from './ExpertReviewPanel';
 import { isOperationRecognitionEnabled } from '@/lib/operationRecognition';
+import { isBrowserOpsEnabled } from '@/lib/browserOps/flag';
 
 const OperationRecognitionPanel = React.lazy(() => import('./OperationRecognitionPanel'));
+const BrowserOperationsPanel = React.lazy(() => import('./BrowserOperationsPanel'));
 import { isWorsePosture, type ExpertReview } from './expertReview';
 import { toast } from 'sonner';
 import { CycleDetector, handsCentroid, type CycleDetectorState, type DetectedCycle, type Point } from '@/lib/cycleDetector';
@@ -469,6 +471,13 @@ const VisionAIDashboard: React.FC = () => {
         onSave={setExpertReview}
         onClear={() => setExpertReview(null)}
       />
+
+      {/* ── Operaciones en el navegador (beta, detrás de bandera: ?ops=1) ── */}
+      {isBrowserOpsEnabled() && (
+        <React.Suspense fallback={null}>
+          <BrowserOperationsPanel />
+        </React.Suspense>
+      )}
 
       {/* ── Reconocimiento de operaciones (experimental, detrás de bandera) ── */}
       {isOperationRecognitionEnabled() && (
