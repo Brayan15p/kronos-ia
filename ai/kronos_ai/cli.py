@@ -108,6 +108,16 @@ def cmd_infer(a):
     print(json.dumps(res, indent=2, ensure_ascii=False)[:4000])
 
 
+def cmd_pull(_):
+    from . import hub
+    hub.pull()
+
+
+def cmd_push(a):
+    from . import hub
+    hub.push(a.message)
+
+
 def cmd_serve(a):
     import uvicorn
     uvicorn.run("kronos_ai.api.app:app", host=a.host, port=a.port)
@@ -117,6 +127,9 @@ def main():
     ap = argparse.ArgumentParser(prog="kronos_ai")
     sp = ap.add_subparsers(dest="cmd", required=True)
     sp.add_parser("diagnose").set_defaults(f=cmd_diagnose)
+    sp.add_parser("pull", help="trae KRONOS_DATA desde el dataset privado de HF").set_defaults(f=cmd_pull)
+    p = sp.add_parser("push", help="sube KRONOS_DATA (sin videos) al dataset privado de HF")
+    p.add_argument("-m", "--message", default="kronos: sincronización"); p.set_defaults(f=cmd_push)
     for name, f in (("download", cmd_download), ("prepare", cmd_prepare)):
         p = sp.add_parser(name); p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=f)
     p = sp.add_parser("extract"); p.add_argument("--encoder", default="r3d_18"); p.add_argument("--limit", type=int)

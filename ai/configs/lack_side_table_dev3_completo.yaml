@@ -1,0 +1,23 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Paso 2: un mueble y una cámara COMPLETOS.
+# Lack_Side_Table / dev3 en el espejo de HF: 16,8 GB (todos los videos de ese tar).
+# Usar en Kaggle o Colab (necesita ~25 GB libres; `diagnose` muestra el disco disponible).
+dataset:
+  furniture: Lack_Side_Table
+  camera: dev3
+  n_train: 1000           # "todos": select_pilot recorta a los que existan en el split oficial
+  n_test: 1000
+  n_val: 10               # derivado de training, agrupado por sujeto (sin fuga)
+  max_download_gb: 18.0
+  selection: smallest
+features:
+  window_s: 2.0
+  stride_s: 0.5
+  num_frames: 16
+  size: 224
+  seed: 42
+  encoders: [r3d_18, videomae, dinov2, hands]
+train:
+  seed: 42
+  epochs: 200
+  patience: 25
+  lr: 0.001
