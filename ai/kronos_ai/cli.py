@@ -29,24 +29,45 @@ def cmd_diagnose(_):
     print(json.dumps(info, indent=2))
 
 
+def furniture_list(cfg: dict) -> list[str]:
+    """`furniture` puede ser un mueble o una lista (entrenar varios muebles a la vez)."""
+    f = cfg["furniture"]
+    return [f] if isinstance(f, str) else list(f)
+
+
 def cmd_download(a):
     from .datasets import download, ikea_asm
     paths.ensure()
     cfg = yaml.safe_load(open(a.config))["dataset"]
-    z = download.fetch_small("action_annotations")
+    try:  # fuente oficial (Drive); si da "cuota excedida", el espejo de HF (mismo SHA-256)
+        if a.hf_only:
+            raise RuntimeError("--hf-only")
+        download.fetch_small("action_annotations")
+    except Exception as e:  # noqa: BLE001 - cualquier fallo de Drive cae al espejo verificado
+        print(f"Anotaciones desde el espejo de HF ({e})", flush=True)
+        download.fetch_small_hf("action_annotations")
     ann = ikea_asm.load(paths.RAW / "action_annotations")
     df = ikea_asm.segments_frame(ann)
-    url = download.HF.format(f=f"ikea_asm_RGB_{cfg['furniture']}_{cfg['camera']}.tar")
-    remote = download.list_tar_members(url)
-    avail = {"/".join(m["member"].split("/")[:2]): m["size"] for m in remote if m["member"].endswith(".avi")}
-    sel = ikea_asm.select_pilot(df, cfg["furniture"], avail, cfg["n_train"], cfg["n_test"])
-    print(f"Selección: {len(sel)} videos, {sum(avail[v] for v in sel) / 1e9:.2f} GB ({z.name} ok)", flush=True)
-    (paths.RAW / "pilot_selection.json").write_text(json.dumps(sel, indent=2))
+    plan = []
+    for furn in furniture_list(cfg):
+        url = download.HF.format(f=f"ikea_asm_RGB_{furn}_{cfg['camera']}.tar")
+        remote = download.list_tar_members(url)
+        avail = {"/".join(m["member"].split("/")[:2]): m["size"] for m in remote if m["member"].endswith(".avi")}
+        sel = ikea_asm.select_pilot(df, furn, avail, cfg["n_train"], cfg["n_test"])
+        gb = sum(avail[v] for v in sel) / 1e9
+        print(f"{furn}: {len(sel)} videos, {gb:.2f} GB", flush=True)
+        plan.append((furn, sel, gb))
+    total = sum(gb for *_, gb in plan)
+    if total > cfg["max_download_gb"]:
+        raise SystemExit(f"La selección pesa {total:.1f} GB > presupuesto {cfg['max_download_gb']} GB")
+    allsel = [v for _, sel, _ in plan for v in sel]
+    (paths.RAW / "pilot_selection.json").write_text(json.dumps(allsel, indent=2))
     try:
         download.fetch_small_hf("utility_files")
-    except Exception as e:  # noqa: BLE001 - no bloquea el piloto
+    except Exception as e:  # noqa: BLE001 - no bloquea el entrenamiento
         print("utility_files no disponible:", e)
-    download.fetch_videos_hf(sel, cfg["furniture"], cfg["camera"], cfg["max_download_gb"])
+    for furn, sel, gb in plan:
+        download.fetch_videos_hf(sel, furn, cfg["camera"], gb + 0.01)
 
 
 def cmd_prepare(a):
@@ -132,6 +153,8 @@ def main():
     p.add_argument("-m", "--message", default="kronos: sincronización"); p.set_defaults(f=cmd_push)
     for name, f in (("download", cmd_download), ("prepare", cmd_prepare)):
         p = sp.add_parser(name); p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=f)
+        if name == "download":
+            p.add_argument("--hf-only", action="store_true", help="anotaciones desde el espejo de HF (sin Drive)")
     p = sp.add_parser("extract"); p.add_argument("--encoder", default="r3d_18"); p.add_argument("--limit", type=int)
     p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=cmd_extract)
     p = sp.add_parser("train"); p.add_argument("--encoder", default="r3d_18"); p.add_argument("--model", default="mstcn")

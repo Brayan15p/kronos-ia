@@ -19,3 +19,6 @@ train:
   epochs: 200
   patience: 25
   lr: 0.001
+  scheduler: none         # tasa fija, igual que las corridas del 2026-12-04: así el piloto se compara 1 a 1
+  lr_patience: 8
+  weight_decay: 0.0001
