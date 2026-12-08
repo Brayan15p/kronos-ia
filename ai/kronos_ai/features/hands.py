@@ -77,7 +77,18 @@ def pose_features(P: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return U
 
 
+def _cache_paths(video_sha: str, cfg: dict, out_dirs: dict, dino) -> dict[str, Path]:
+    from .extract import cache_key_raw
+    rev = {"hands_dino": dino.revision, "pose": "tv-keypointrcnn-coco-v1"}
+    return {n: out_dirs[n] / f"{cache_key_raw(video_sha, n, rev[n], cfg)}.npz" for n in rev}
+
+
 def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino) -> None:
+    cached = _cache_paths(video_sha, cfg, out_dirs, dino)
+    if all(p.exists() for p in cached.values()):  # ya calculado (p. ej. traído de Hugging Face)
+        for n, p in cached.items():
+            out_dirs[n + "_index"][video_sha] = str(p)
+        return
     import cv2
     fps_target = cfg["num_frames"] / cfg["window_s"]
     det = _detector()
@@ -111,8 +122,7 @@ def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino) -
     meta = {"video_sha256": video_sha, "detected_ratio": float(np.mean(valid)),
             "pose_model": "torchvision KeypointRCNN_ResNet50_FPN_Weights.COCO_V1", **cfg}
     for name, F in (("hands_dino", f_hands), ("pose", f_pose)):
-        from .extract import cache_key_raw
-        out = out_dirs[name] / f"{cache_key_raw(video_sha, name, dino.revision if name == 'hands_dino' else 'tv-keypointrcnn-coco-v1', cfg)}.npz"
+        out = cached[name]
         out.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out, feats=F.astype(np.float16), centers_s=centers,
                             meta=json.dumps({**meta, "encoder": name}))
