@@ -20,5 +20,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e ".[inference,dev]"
+      - run: pip install -e ".[inference,dev]" tensorboard
       - run: python -m pytest -q
