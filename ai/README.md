@@ -23,6 +23,7 @@ Los datos van **fuera del repo**, en `KRONOS_DATA` (por defecto `~/kronos_data`)
 | Características | `python -m kronos_ai.cli extract --encoder r3d_18` (o `videomae`) |
 | Smoke test (sobreajuste) | `python -m kronos_ai.cli train --encoder r3d_18 --model linear --smoke` |
 | Entrenamiento y evaluación | `python -m kronos_ai.cli train --encoder r3d_18 --model mstcn` |
+| Sincronizar con Hugging Face | `python -m kronos_ai.cli pull` / `push -m "mensaje"` (requiere `HF_TOKEN` y `KRONOS_HF_REPO`) |
 | Tabla comparativa | `python -m kronos_ai.report` |
 | Inferencia | `python -m kronos_ai.cli infer video.mp4 --model-dir ~/kronos_data/models/r3d_18_mstcn` |
 | API local | `python -m kronos_ai.cli serve` → http://127.0.0.1:8765/docs |
@@ -36,5 +37,18 @@ En redes con lista blanca, `HF_HUB_DISABLE_XET=1` hace que Hugging Face descargu
    `localStorage.setItem('kronos.experimental.operations','1')`, y recarga.
 3. Vision AI → "Reconocimiento de operaciones — Experimental".
 
-## GPU gratis
-`notebooks/kaggle_training.ipynb` y `notebooks/colab_training.ipynb` ejecutan el mismo código del repo.
+## GPU gratis (Kaggle y Colab) + Hugging Face como almacén
+`notebooks/kaggle_training.ipynb` y `notebooks/colab_training.ipynb` ejecutan el mismo código del repo (rama `main`).
+
+| Pieza | Dónde | Costo |
+|---|---|---|
+| Cómputo | Kaggle (~30 h GPU/semana, sesiones de 12 h) y Colab (T4 sin cupo garantizado) | Gratis |
+| Videos | Espejo público `NeqCene/ikea_asm` (206,8 GB de RGB): se leen por rangos, no se guardan | Gratis |
+| Características, checkpoints, modelos | Dataset **privado** de Hugging Face (`KRONOS_HF_REPO`), una carpeta por corrida | Gratis (100 GB privados) |
+
+Configuración: secreto `HF_TOKEN` (permiso *Write*) en Kaggle (*Add-ons → Secrets*) o Colab (🔑), y tu usuario en
+`KRONOS_HF_REPO` dentro del notebook. Cada paso termina con `python -m kronos_ai.cli push`; al empezar,
+`pull` trae lo ya calculado. Si una sesión se corta, *Run all* otra vez (en Kaggle o en Colab) retoma donde quedó.
+
+Corridas: `configs/pilot_lack_side_table.yaml` (20 videos) y `configs/lack_side_table_dev3_completo.yaml`
+(Lack_Side_Table / dev3 completo, 16,8 GB).
