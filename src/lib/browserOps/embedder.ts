@@ -41,13 +41,13 @@ export class Embedder {
   }
 
   /** Vector de un recorte RGBA (normalmente 224 × 224). */
-  async embed(image: ImageData): Promise<Float32Array> {
+  async embed(image: ImageData, opts: { direct?: boolean } = {}): Promise<Float32Array> {
     await this.ready;
     const id = this.nextId++;
     const data = image.data.slice().buffer;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ type: "embed", id, data, width: image.width, height: image.height }, [data]);
+      this.worker.postMessage({ type: "embed", id, data, width: image.width, height: image.height, direct: opts.direct }, [data]);
     });
   }
 

@@ -31,7 +31,7 @@ inference = [
   "python-multipart",
 ]
 # Entrenamiento y evaluación
-train = ["kronos-ai[inference]", "tensorboard", "matplotlib"]
+train = ["kronos-ai[inference]", "tensorboard", "matplotlib", "onnx"]
 dev = ["pytest", "httpx"]
 
 [tool.setuptools.packages.find]

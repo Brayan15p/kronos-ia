@@ -9,7 +9,20 @@ export const MODEL_ID = "Xenova/dinov2-small";
 
 type InMsg =
   | { type: "init" }
-  | { type: "embed"; id: number; data: ArrayBuffer; width: number; height: number };
+  | { type: "embed"; id: number; data: ArrayBuffer; width: number; height: number; direct?: boolean };
+
+/** Igual que el entrenamiento (ai/kronos_ai/features/extract.py): el recorte ya mide 224 × 224 y
+ * entra directo, solo reescalado y normalizado con ImageNet, sin redimensionar ni recortar el centro. */
+type Processor = Awaited<ReturnType<typeof AutoImageProcessor.from_pretrained>>;
+let directProcessor: Processor | null = null;
+async function getDirect(): Promise<Processor> {
+  if (!directProcessor) {
+    const p = await AutoImageProcessor.from_pretrained(MODEL_ID);
+    Object.assign(p, { do_resize: false, do_center_crop: false });
+    directProcessor = p;
+  }
+  return directProcessor;
+}
 
 type Loaded = {
   processor: Awaited<ReturnType<typeof AutoImageProcessor.from_pretrained>>;
@@ -48,7 +61,7 @@ self.onmessage = async (e: MessageEvent<InMsg>) => {
     const { processor, model } = await loading;
     if (msg.type !== "embed") return;
     const image = new RawImage(new Uint8ClampedArray(msg.data), msg.width, msg.height, 4).rgb();
-    const inputs = await processor(image);
+    const inputs = await (msg.direct ? await getDirect() : processor)(image);
     const out = await model(inputs);
     // DINOv2: pooler_output = token CLS normalizado (384 valores en la versión small).
     const tensor = out.pooler_output ?? out.last_hidden_state;

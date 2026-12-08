@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import json
 import platform
 import shutil
@@ -129,6 +130,12 @@ def cmd_infer(a):
     print(json.dumps(res, indent=2, ensure_ascii=False)[:4000])
 
 
+def cmd_export_web(a):
+    from .export_web import export
+    for d in ([Path(a.model_dir)] if a.model_dir else sorted(p.parent for p in paths.MODELS.glob("hands_dino*/config.json"))):
+        export(d)
+
+
 def cmd_pull(_):
     from . import hub
     hub.pull()
@@ -162,6 +169,8 @@ def main():
     p.add_argument("--seed", type=int)
     p.add_argument("--config", default="configs/pilot_lack_side_table.yaml"); p.set_defaults(f=cmd_train)
     p = sp.add_parser("infer"); p.add_argument("video"); p.add_argument("--model-dir", default=str(paths.MODELS / "current")); p.set_defaults(f=cmd_infer)
+    p = sp.add_parser("export-web", help="modelo hands_dino → JSON para probarlo en Kronos (navegador)")
+    p.add_argument("--model-dir"); p.set_defaults(f=cmd_export_web)
     p = sp.add_parser("serve"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=8765); p.set_defaults(f=cmd_serve)
     a = ap.parse_args(); a.f(a)
 

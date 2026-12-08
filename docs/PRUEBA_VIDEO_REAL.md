@@ -39,3 +39,41 @@
 - Bloquear el envío al estudio, o pedir revisión obligatoria, cuando las manos se ven en menos del 50 % del video.
 - Recortar a la persona (detector de personas o pose) antes de DINOv2, como la foveación del pipeline de Python, que subió F1@50 de 43,5 a 58,2.
 - Comparar contra el modelo entrenado (MS-TCN sobre `hands_dino`) cuando termine la corrida en Kaggle.
+
+## Probar el modelo en Vision AI (2026-12-08)
+
+Vision AI → «Probar el modelo» tiene cuatro pasos:
+1. Qué se arma.
+2. Modelo.
+3. Video: cámara, archivo o el video de prueba.
+4. Operaciones reconocidas.
+
+El **video de prueba** es `Lack_Side_Table/0024_black_table_04_02_2019_08_20_11_12`, de la cámara dev3:
+- 78,8 s, del split **de prueba** de IKEA ASM;
+- recodificado a 960×540 (0,9 MB) en `public/demo/`;
+- viene con sus 17 tramos anotados.
+
+**Modo por referencia** (sin entrenar), en Chrome con WebGPU:
+- Enseñado solo con la primera pata (Tomar pata 2,0 s, Enroscar pata 4,12–18,68 s).
+- Reconoció la segunda «Tomar pata» y parte de los giros siguientes.
+- Coincide con la anotación el **54,4 %** del tiempo. La cifra está inflada porque incluye el tramo enseñado.
+- MediaPipe detectó manos en menos de la mitad de los cuadros (vista lejana).
+
+**Modelo entrenado:** se probó el circuito completo con un modelo de **pesos al azar**, no incluido en el repositorio:
+- carga del JSON;
+- recorte de codos y muñecas;
+- DINOv2 en WebGPU;
+- cabeza ONNX en WASM;
+- tramos.
+
+El paso de muestreo tomó unos 35 s para 630 cuadros. La precisión real se medirá con el primer modelo entrenado en Kaggle (`kronos_modelo_hands_dino_mstcn_mt.json`).
+
+**Paridad con el entrenamiento:**
+- las ventanas son idénticas a `windows()` (prueba en Python y en vitest);
+- la cabeza ONNX da las mismas probabilidades que PyTorch (diferencia menor a 1e-5).
+
+Diferencias conocidas:
+- el detector es MediaPipe Pose, no Keypoint R-CNN; ambos usan los mismos codos y muñecas, con el mismo margen;
+- el cuadro se muestrea a un máximo de 640 px de ancho, no a 480 px de alto.
+
+La cámara se probó solo en código: la grabación a WebM se analiza como un video.
