@@ -128,7 +128,7 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
     vprobs = [predict(model, seqs[v]["x"], C) for v in by["validation"]]
     tau = calibrate_abstention(vprobs, None) if not smoke else 0.0
     res["validation"] = metrics.evaluate([p.argmax(1) for p in vprobs], [seqs[v]["y"] for v in by["validation"]],
-                                         cfg["features"]["stride_s"], C, classes)
+                                         cfg["features"]["stride_s"], C, classes, probs=vprobs)
     res["abstention_threshold"] = tau
     res["seed"] = tc["seed"]
     if by["test"]:
@@ -136,7 +136,8 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         ys = [seqs[v]["y"] for v in by["test"]]
         t1 = time.time(); _ = [predict(model, seqs[v]["x"], C) for v in by["test"]]
         res["head_latency_ms_per_video"] = round((time.time() - t1) / len(by["test"]) * 1000, 2)
-        res["test"] = metrics.evaluate([p.argmax(1) for p in tprobs], ys, cfg["features"]["stride_s"], C, classes)
+        res["test"] = metrics.evaluate([p.argmax(1) for p in tprobs], ys, cfg["features"]["stride_s"], C, classes,
+                                       probs=tprobs)
         if kind == "linear":
             res["test_smoothed_k5"] = metrics.evaluate([median_smooth(p.argmax(1)) for p in tprobs], ys,
                                                        cfg["features"]["stride_s"], C, classes)

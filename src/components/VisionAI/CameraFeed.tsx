@@ -13,10 +13,10 @@ import type {
 } from '@mediapipe/tasks-vision';
 import {
   VisionResults, VirtualObjectType, TherbligType, TherbligEvent,
-  EmotionLevel, PostureScore, GestureType, HandState, BlendshapeCategory,
+  GestureType, HandState, BlendshapeCategory,
   DetectedObject, Landmark,
 } from './types';
-import { THERBLIG_INFO, EMOTION_INFO, GESTURE_DISPLAY, classifyHandState } from './utils';
+import { THERBLIG_INFO, GESTURE_DISPLAY, classifyHandState } from './utils';
 
 // ── Lazy module loader (loaded once, cached) ──────────────────────────────────
 let _tv: typeof import('@mediapipe/tasks-vision') | null = null;
@@ -28,7 +28,6 @@ async function loadTV() {
 const WASM_CDN  = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_GES = 'https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task';
 const MODEL_POS = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
-const MODEL_FAC = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 const MODEL_OBJ = 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
 
 // ── Object metadata (COCO → emoji / color / Spanish) ─────────────────────────
@@ -196,13 +195,9 @@ interface ActionEvent {
 }
 
 interface LiveData {
-  emotionLevel:     EmotionLevel | null;
-  emotionScore:     number;
-  posture:          PostureScore | null;
   therbligL:        TherbligType | null;
   therbligR:        TherbligType | null;
   efficiencyPct:    number;
-  isDrowsy:         boolean;
   therbligHistory:  TherbligEvent[];
 }
 
@@ -237,8 +232,6 @@ const CameraFeed: React.FC<Props> = ({ isActive, onResults, showSkeleton, virtua
   const rightOpenRef    = useRef(0.5);
   const prevEffRef      = useRef(0);
   const achieveRef      = useRef(0);
-  const lastBeepRef     = useRef(0);
-  const drowsyFramesRef = useRef(0);
   const fpsCountRef     = useRef(0);
   const lastFpsTimeRef  = useRef(Date.now());
   const liveDataRef     = useRef<LiveData | undefined>(liveData);
@@ -323,16 +316,6 @@ const CameraFeed: React.FC<Props> = ({ isActive, onResults, showSkeleton, virtua
       ctx.shadowBlur=0; ctx.textAlign='left';
     }
 
-    // Emotion top-left
-    if (ld?.emotionLevel) {
-      const ei = EMOTION_INFO[ld.emotionLevel];
-      pill(pad, pad, `${ei.emoji} ${ei.label}  ${ld.emotionScore}%`, ei.color, 'l');
-    }
-    // RULA top-right
-    if (ld?.posture) {
-      const rc = ld.posture.risk==='low'?'#22d3ee':ld.posture.risk==='medium'?'#a3e635':ld.posture.risk==='high'?'#fb923c':'#f43f5e';
-      pill(w-pad, pad, `RULA ${ld.posture.rula} · ${ld.posture.risk.toUpperCase()}`, rc, 'r');
-    }
 
     // ── Therblig centre (siempre visible mientras haya therblig) ──────────────
     const activeT = ld?.therbligR || ld?.therbligL;
@@ -463,21 +446,6 @@ const CameraFeed: React.FC<Props> = ({ isActive, onResults, showSkeleton, virtua
       ctx.shadowBlur=0; ctx.globalAlpha=1; achieveRef.current--;
     }
 
-    // Drowsiness alarm
-    const drowsy = ld?.isDrowsy||false;
-    if (drowsy) {
-      drowsyFramesRef.current++;
-      if (drowsyFramesRef.current > 30) {
-        const pulse = 0.28+0.15*Math.sin(Date.now()*0.008);
-        ctx.fillStyle=`rgba(244,63,94,${pulse})`; ctx.fillRect(0,0,w,h);
-        ctx.strokeStyle='#f43f5e'; ctx.lineWidth=5; ctx.strokeRect(3,3,w-6,h-6);
-        ctx.font='bold 22px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle';
-        ctx.fillStyle='#fff'; ctx.shadowColor='#f43f5e'; ctx.shadowBlur=14;
-        ctx.fillText('⚠️  SOMNOLENCIA DETECTADA  ⚠️', w/2, h/2);
-        ctx.shadowBlur=0;
-        if (Date.now()-lastBeepRef.current>3000) { playBeep(); lastBeepRef.current=Date.now(); }
-      }
-    } else { drowsyFramesRef.current=0; }
 
     // Virtual object hint
     if (virtualObject !== 'none' && !objGrabbedRef.current) {
@@ -727,21 +695,12 @@ const CameraFeed: React.FC<Props> = ({ isActive, onResults, showSkeleton, virtua
         const tv = _tv;
         if (tv && tv.DrawingUtils) {
           const du = new tv.DrawingUtils(ctx);
-          const ld2 = liveDataRef.current;
-          const rulaColor = !ld2?.posture?'#22d3ee':ld2.posture.risk==='low'?'#22d3ee':ld2.posture.risk==='medium'?'#a3e635':ld2.posture.risk==='high'?'#fb923c':'#f43f5e';
+          const skeletonColor = '#22d3ee';
 
           if (poseLM) {
-            ctx.shadowColor=rulaColor; ctx.shadowBlur=7;
-            du.drawConnectors(poseLM, tv.PoseLandmarker.POSE_CONNECTIONS, {color:ha(rulaColor,0.35), lineWidth:2.5});
-            du.drawLandmarks(poseLM, {color:rulaColor, lineWidth:1, radius:3});
-            ctx.shadowBlur=0;
-          }
-          if (faceLM) {
-            ctx.shadowColor='#22d3ee'; ctx.shadowBlur=4;
-            du.drawConnectors(faceLM, tv.FaceLandmarker.FACE_LANDMARKS_FACE_OVAL, {color:'#22d3ee1a', lineWidth:1});
-            du.drawConnectors(faceLM, tv.FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,  {color:'#22d3ee99', lineWidth:1.5});
-            du.drawConnectors(faceLM, tv.FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE, {color:'#22d3ee99', lineWidth:1.5});
-            du.drawConnectors(faceLM, tv.FaceLandmarker.FACE_LANDMARKS_LIPS,       {color:'#f43f5e88', lineWidth:1.5});
+            ctx.shadowColor=skeletonColor; ctx.shadowBlur=7;
+            du.drawConnectors(poseLM, tv.PoseLandmarker.POSE_CONNECTIONS, {color:ha(skeletonColor,0.35), lineWidth:2.5});
+            du.drawLandmarks(poseLM, {color:skeletonColor, lineWidth:1, radius:3});
             ctx.shadowBlur=0;
           }
           if (leftLM) {
@@ -1113,29 +1072,6 @@ const CameraFeed: React.FC<Props> = ({ isActive, onResults, showSkeleton, virtua
         if (!mounted) return;
         poseRef.current = pos;
 
-        setLoadStage('Análisis de expresiones…');
-        let fac: FLType;
-        try {
-          fac = await tv.FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: MODEL_FAC, delegate: 'GPU' },
-            runningMode: 'VIDEO', numFaces: 1,
-            outputFaceBlendshapes: true,
-            minFaceDetectionConfidence: 0.5,
-            minFacePresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5,
-          });
-        } catch {
-          fac = await tv.FaceLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: MODEL_FAC },
-            runningMode: 'VIDEO', numFaces: 1,
-            outputFaceBlendshapes: true,
-            minFaceDetectionConfidence: 0.5,
-            minFacePresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5,
-          });
-        }
-        if (!mounted) return;
-        faceRef.current = fac;
 
         setLoadStage('Detección de objetos…');
         try {
