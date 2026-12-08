@@ -9,9 +9,35 @@ import pandas as pd
 
 from . import paths
 
-EXPERIMENTS = [("r3d_18", "linear"), ("r3d_18", "mstcn"), ("videomae", "linear"), ("videomae", "mstcn")]
-KEYS = ["accuracy", "macro_f1_present_classes", "f1@10", "f1@25", "f1@50", "edit",
-        "boundary_error_s_mean", "duration_mae_s_matched"]
+EXPERIMENTS = [(e, h) for e in ("r3d_18", "videomae", "dinov2", "hands_dino") for h in ("linear", "mstcn")]
+KEYS = ["accuracy", "balanced_accuracy", "macro_f1_present_classes", "cohen_kappa",
+        "f1@10", "f1@25", "f1@50", "segment_precision@50", "segment_recall@50", "edit",
+        "oversegmentation_ratio", "boundary_hit_rate_1s", "boundary_error_s_mean", "duration_mae_s_matched",
+        "cycle_time_pct_error_mean", "operation_time_pct_error_median", "ece", "aurc"]
+
+# Metas de éxito para usar el modelo en estudio de tiempos (propuestas; ajustar con el cliente).
+# (métrica, comparación, umbral, por qué importa)
+SUCCESS_TARGETS = [
+    ("f1@50", ">=", 60.0, "operaciones bien encontradas y bien cortadas"),
+    ("edit", ">=", 70.0, "el orden de las operaciones es el correcto"),
+    ("boundary_hit_rate_1s", ">=", 70.0, "el corte cae a ±1 s de donde lo pondría el analista"),
+    ("oversegmentation_ratio", "between", (0.8, 1.25), "ni parte operaciones ni las junta"),
+    ("cycle_time_pct_error_mean", "<=", 10.0, "tiempo de ciclo con error ≤ 10 %"),
+    ("operation_time_pct_error_median", "<=", 15.0, "tiempo por operación con error ≤ 15 %"),
+    ("ece", "<=", 0.10, "la confianza que muestra es creíble"),
+]
+
+
+def passes(value, op, thr) -> bool | None:
+    if value is None or value != value:  # None o NaN
+        return None
+    if op == "between":
+        return thr[0] <= value <= thr[1]
+    return value >= thr if op == ">=" else value <= thr
+
+
+def scorecard(row: dict) -> dict:
+    return {f"meta_{k}": passes(row.get(k), op, thr) for k, op, thr, _ in SUCCESS_TARGETS}
 
 
 def main():
@@ -23,11 +49,15 @@ def main():
             continue
         r = json.loads(f.read_text())
         rows.append({"experiment": f"{enc}+{head}", "status": "ejecutado",
-                     **{k: r["test"][k] for k in KEYS}, "train_s": r["train_seconds"],
+                     **{k: r["test"].get(k) for k in KEYS}, "train_s": r["train_seconds"],
                      "epochs": r["epochs_run"], **{f"abst_{k}": v for k, v in r["test_abstention"].items()}})
         if "test_smoothed_k5" in r:
             rows.append({"experiment": f"{enc}+{head}+moda5", "status": "ejecutado",
-                         **{k: r["test_smoothed_k5"][k] for k in KEYS}})
+                         **{k: r["test_smoothed_k5"].get(k) for k in KEYS}})
+    rows = [{**r, **scorecard(r)} if r["status"] == "ejecutado" else r for r in rows]
+    for r in rows:
+        if r["status"] == "ejecutado":
+            r["metas_cumplidas"] = f"{sum(v is True for k, v in r.items() if k.startswith('meta_'))}/{len(SUCCESS_TARGETS)}"
     df = pd.DataFrame(rows)
     out = paths.RUNS / "comparison"
     df.to_csv(f"{out}.csv", index=False)
@@ -39,9 +69,12 @@ def main():
         import matplotlib.pyplot as plt
         ax = ok.set_index("experiment")[["accuracy", "f1@10", "f1@25", "f1@50", "edit"]].assign(
             accuracy=lambda d: d.accuracy * 100).plot.bar(figsize=(9, 4), rot=20)
-        ax.set_ylabel("%"); ax.set_title("IKEA ASM piloto (Lack_Side_Table, dev3) — test oficial, 6 videos")
+        ax.set_ylabel("%"); ax.set_title(f"IKEA ASM — test oficial ({paths.DATA_ROOT.name})")
         plt.tight_layout(); plt.savefig(f"{out}.png", dpi=120)
     print(df.to_string(index=False))
+    print("\nMetas de éxito:")
+    for k, op, thr, why in SUCCESS_TARGETS:
+        print(f"  {k} {op} {thr}: {why}")
 
 
 if __name__ == "__main__":

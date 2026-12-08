@@ -55,20 +55,6 @@ const SLIDERS: SliderDef[] = [
     min: 0.5, max: 2, step: 0.05,
     format: v => `${v.toFixed(2)}×`,
   },
-  {
-    key: 'rulaStrictness',
-    label: 'Rigor RULA',
-    help: 'Multiplica la desviación de cada ángulo antes de clasificarlo en RULA. 1.0× = método publicado (McAtamney y Corlett, 1993); más alto = más severo, más bajo = más tolerante.',
-    min: 0.5, max: 2, step: 0.1,
-    format: v => `${v.toFixed(1)}×`,
-  },
-  {
-    key: 'drowsyEAR',
-    label: 'Umbral de somnolencia (EAR)',
-    help: 'Apertura ocular bajo la cual se marca fatiga. Más alto = alerta antes de que el ojo se cierre del todo.',
-    min: 0.12, max: 0.32, step: 0.01,
-    format: v => v.toFixed(2),
-  },
 ];
 
 const ACCENT = '#22d3ee';
