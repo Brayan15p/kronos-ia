@@ -21,3 +21,6 @@ train:
   epochs: 200
   patience: 25
   lr: 0.001
+  scheduler: plateau      # la tasa de aprendizaje baja a la mitad si la validación no mejora en 8 épocas
+  lr_patience: 8
+  weight_decay: 0.0001

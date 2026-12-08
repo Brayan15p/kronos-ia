@@ -1,0 +1,27 @@
+# © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Paso 3: los 4 muebles de IKEA ASM en una corrida.
+# Mesa auxiliar (Lack_Side_Table), mesa de centro (Lack_Coffee_Table), mueble de TV (Lack_TV_Bench)
+# y cajonera (Kallax_Shelf_Drawer). IKEA ASM NO tiene sillas: para sillas hay que grabar video propio.
+# 20 de entrenamiento + 8 de test por mueble (los más livianos de cada split oficial): ~112 videos, ~20 GB.
+dataset:
+  furniture: [Lack_Side_Table, Lack_Coffee_Table, Lack_TV_Bench, Kallax_Shelf_Drawer]
+  camera: dev3
+  n_train: 20             # por mueble
+  n_test: 8               # por mueble
+  n_val: 12               # derivado de training, agrupado por sujeto (sin fuga)
+  max_download_gb: 26.0
+  selection: smallest
+features:
+  window_s: 2.0
+  stride_s: 0.5
+  num_frames: 16
+  size: 224
+  seed: 42
+  encoders: [r3d_18, videomae, dinov2, hands]
+train:
+  seed: 42
+  epochs: 200
+  patience: 25
+  lr: 0.001
+  scheduler: plateau      # la tasa de aprendizaje baja a la mitad si la validación no mejora en 8 épocas
+  lr_patience: 8
+  weight_decay: 0.0001

@@ -49,3 +49,21 @@ def test_tarjeta_de_metas():
     t = report.scorecard(fila)
     assert t["meta_f1@50"] is True and t["meta_edit"] is False
     assert t["meta_oversegmentation_ratio"] is True and t["meta_ece"] is None
+
+
+def test_resumen_para_la_web(tmp_path, monkeypatch):
+    import json
+    from kronos_ai import paths, report
+    monkeypatch.setattr(paths, "RUNS", tmp_path)
+    d = tmp_path / "hands_dino_mstcn_mt"; d.mkdir()
+    hist = [{"epoch": 0, "lr": 1e-3, "loss": 2.0, "val_loss": 2.1, "train_acc": .4, "val_acc": .35,
+             "val_f1@25": 20.0, "val_f1@50": 10.0, "val_edit": 30.0}]
+    (d / "results.json").write_text(json.dumps({"test": {"f1@50": 61.0, "edit": 72.0}, "history": hist,
+                                                 "multitask": True, "lr_initial": 1e-3, "lr_final": 5e-4}))
+    out = report.web_summary([])
+    e = {x["id"]: x for x in out["experiments"]}
+    assert e["hands_dino+mstcn_mt"]["status"] == "ejecutado"
+    assert e["hands_dino+mstcn_mt"]["history"][0]["val_loss"] == 2.1
+    assert e["hands_dino+mstcn_mt"]["metas"]["meta_f1@50"] is True
+    assert e["r3d_18+linear"]["status"] == "no_ejecutado"
+    assert out["schema"] == "kronos-vision-resultados/1"

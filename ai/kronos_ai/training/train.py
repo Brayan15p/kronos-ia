@@ -2,7 +2,10 @@
 """Entrenamiento sobre embeddings congelados: cabeza lineal por ventana y MS-TCN++.
 
 Reproducible (semilla), pesos de clase para el desbalance, validación separada, early stopping por
-F1@25 de validación, checkpoints reanudables, TensorBoard y métricas por época. El test oficial se
+F1@25 de validación, checkpoints reanudables, TensorBoard y métricas por época.
+Por época se registra: tasa de aprendizaje, pérdida (error) de entrenamiento y de validación,
+exactitud de entrenamiento y validación, F1@25, F1@50 y Edit de validación. La tasa de aprendizaje
+baja a la mitad cuando la validación deja de mejorar (ReduceLROnPlateau, configurable). El test oficial se
 evalúa UNA vez al final con el mejor checkpoint; nunca se usa para elegir hiperparámetros.
 """
 from __future__ import annotations
@@ -53,6 +56,28 @@ def calibrate_abstention(probs, ys, min_coverage: float = 0.8) -> float:
     return float(np.quantile(conf, 1 - min_coverage))
 
 
+def eval_loss(model, seqs, ids, C, w, kind) -> float | None:
+    """Pérdida (error) de validación con la misma función que el entrenamiento, sin gradiente."""
+    if not ids:
+        return None
+    model.eval()
+    tot = 0.0
+    with torch.no_grad():
+        for v in ids:
+            outs = model(torch.from_numpy(seqs[v]["x"].T[None]))
+            tot += segmentation_loss(outs[:, :, :C], torch.from_numpy(seqs[v]["y"][None]), w,
+                                     lam=0.15 if kind == "mstcn" else 0.0).item()
+    return tot / len(ids)
+
+
+def split_acc(model, seqs, ids, C) -> float | None:
+    if not ids:
+        return None
+    yp = np.concatenate([predict(model, seqs[v]["x"], C).argmax(1) for v in ids])
+    yt = np.concatenate([seqs[v]["y"] for v in ids])
+    return float((yp == yt).mean())
+
+
 def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool = False) -> dict:
     tc = cfg["train"]
     seed_all(tc["seed"])
@@ -70,7 +95,10 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
     counts = np.bincount(np.concatenate([seqs[v]["y"] for v in by["train"]]), minlength=C) + 1
     w = torch.tensor((counts.sum() / counts) ** 0.5, dtype=torch.float32)
     w = w / w.mean()
-    opt = torch.optim.Adam(model.parameters(), lr=tc["lr"], weight_decay=1e-4)
+    opt = torch.optim.Adam(model.parameters(), lr=tc["lr"], weight_decay=tc.get("weight_decay", 1e-4))
+    sched = (torch.optim.lr_scheduler.ReduceLROnPlateau(opt, mode="max", factor=0.5,
+                                                        patience=tc.get("lr_patience", 8), min_lr=1e-5)
+             if tc.get("scheduler", "plateau") == "plateau" else None)
     tag = f"{encoder}_{kind}{'_mt' if multitask else ''}"
     if tc["seed"] != 42:  # corridas extra de varianza: no reemplazan el modelo principal
         tag += f"_s{tc['seed']}"
@@ -84,6 +112,9 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         st = torch.load(ck, weights_only=True)
         model.load_state_dict(st["model"]); opt.load_state_dict(st["opt"])
         start, best, bad = st["epoch"] + 1, st["best"], st["bad"]
+        history = st.get("history", [])
+        if sched is not None and "sched" in st:
+            sched.load_state_dict(st["sched"])
     epochs = 300 if smoke else tc["epochs"]
     t0 = time.time()
     for ep in range(start, epochs):
@@ -99,11 +130,17 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
                 loss = loss + 0.5 * (segmentation_loss(outs[:, :, C:C + V], c2v[y], lam=0.0)
                                      + segmentation_loss(outs[:, :, C + V:], c2o[y], lam=0.0))
             opt.zero_grad(); loss.backward(); opt.step(); tot += loss.item()
+        lr_now = opt.param_groups[0]["lr"]
         vp = [predict(model, seqs[v]["x"], C).argmax(1) for v in by["validation"]]
         vm = metrics.evaluate(vp, [seqs[v]["y"] for v in by["validation"]], cfg["features"]["stride_s"], C, classes)
         score = vm["f1@25"] + vm["accuracy"] * 100
-        history.append({"epoch": ep, "loss": tot / len(order), "val_acc": vm["accuracy"],
-                        "val_f1@25": vm["f1@25"], "val_edit": vm["edit"]})
+        history.append({"epoch": ep, "lr": lr_now, "loss": tot / len(order),
+                        "val_loss": eval_loss(model, seqs, by["validation"], C, w, kind),
+                        "train_acc": split_acc(model, seqs, by["train"], C),
+                        "val_acc": vm["accuracy"], "val_f1@25": vm["f1@25"], "val_f1@50": vm["f1@50"],
+                        "val_edit": vm["edit"]})
+        if sched is not None:
+            sched.step(score)
         for k, val in history[-1].items():
             if k != "epoch":
                 tb.add_scalar(k, val, ep)
@@ -113,7 +150,8 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         else:
             bad += 1
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep, "best": best,
-                    "bad": bad}, ck)
+                    "bad": bad, "history": history,
+                    "sched": sched.state_dict() if sched is not None else None}, ck)
         if ep % 10 == 0:
             print(f"[{encoder}/{kind}] ep {ep} loss {history[-1]['loss']:.3f} val acc "
                   f"{vm['accuracy']:.3f} F1@25 {vm['f1@25']:.1f}", flush=True)
@@ -124,6 +162,10 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
     res = {"encoder": encoder, "head": kind, "multitask": multitask,
            "verb_object": {"verbs": vo["verbs"], "objects": vo["objects"]} if vo else None, "taxonomy": TAXONOMY_VERSION, "smoke": smoke,
            "epochs_run": len(history), "train_seconds": round(train_s, 1),
+           "lr_initial": tc["lr"], "lr_final": opt.param_groups[0]["lr"],
+           "scheduler": tc.get("scheduler", "plateau"),
+           "best_epoch": int(np.argmax([h["val_f1@25"] + h["val_acc"] * 100 for h in history])) if history else None,
+           "furniture": cfg["dataset"]["furniture"],
            "n_videos": {k: len(v) for k, v in by.items()}, "history": history}
     vprobs = [predict(model, seqs[v]["x"], C) for v in by["validation"]]
     tau = calibrate_abstention(vprobs, None) if not smoke else 0.0
@@ -155,8 +197,8 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
             "n_outputs": C + V + O, "multitask": multitask,
             "encoder_revision": None, "classes": classes, "taxonomy_version": TAXONOMY_VERSION,
             "features": cfg["features"], "abstention_threshold": tau,
-            "provenance": "Experimental: entrenado con 11 videos de IKEA ASM (Lack_Side_Table, dev3). "
-                          "CC BY-NC 4.0: solo investigación.",
+            "provenance": f"Experimental: IKEA ASM ({cfg['dataset']['furniture']}, {cfg['dataset']['camera']}), "
+                          f"{len(by['train'])} videos de entrenamiento. CC BY-NC 4.0: solo investigación.",
             "test_metrics": {k: res["test"][k] for k in ("accuracy", "f1@10", "f1@25", "f1@50", "edit")}},
             indent=2, ensure_ascii=False))
     (run_dir / "results.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))

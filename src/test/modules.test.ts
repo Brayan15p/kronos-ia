@@ -5,9 +5,13 @@ import { CORE_MODULES, isAdvancedEnabled, isModuleVisible, setAdvancedEnabled } 
 describe("foco en Vision AI", () => {
   beforeEach(() => localStorage.clear());
 
-  it("por defecto solo muestra los 6 módulos del alcance", () => {
+  it("por defecto solo muestra los 5 módulos del alcance (sin cronómetro)", () => {
     expect(isAdvancedEnabled()).toBe(false);
-    expect(CORE_MODULES).toHaveLength(6);
+    expect(CORE_MODULES).toHaveLength(5);
+    expect(isModuleVisible("timer", false)).toBe(false);
+    expect(isModuleVisible("steps", false)).toBe(true);
+    expect(isModuleVisible("sop", false)).toBe(true);
+    expect(isModuleVisible("report", false)).toBe(true);
     expect(isModuleVisible("vision-ai", false)).toBe(true);
     expect(isModuleVisible("montecarlo", false)).toBe(false);
     expect(isModuleVisible("sgsst", false)).toBe(false);

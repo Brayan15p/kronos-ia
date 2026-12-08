@@ -50,5 +50,12 @@ Configuración: secreto `HF_TOKEN` (permiso *Write*) en Kaggle (*Add-ons → Sec
 `KRONOS_HF_REPO` dentro del notebook. Cada paso termina con `python -m kronos_ai.cli push`; al empezar,
 `pull` trae lo ya calculado. Si una sesión se corta, *Run all* otra vez (en Kaggle o en Colab) retoma donde quedó.
 
-Corridas: `configs/pilot_lack_side_table.yaml` (20 videos) y `configs/lack_side_table_dev3_completo.yaml`
-(Lack_Side_Table / dev3 completo, 16,8 GB).
+Corridas:
+- `configs/pilot_lack_side_table.yaml`: 20 videos, con tasa fija para compararse 1 a 1 con las corridas del 2026-12-04.
+- `configs/lack_side_table_dev3_completo.yaml`: Lack_Side_Table / dev3 completo, 16,8 GB.
+- `configs/todos_los_muebles_dev3.yaml`: los 4 muebles de IKEA ASM (mesa auxiliar, mesa de centro, mueble de TV y
+  cajonera), con 20 de entrenamiento y 8 de test por mueble. IKEA ASM **no tiene sillas**.
+
+Por época se registran la tasa de aprendizaje (ReduceLROnPlateau), el error de entrenamiento y de validación, la
+exactitud y F1/Edit de validación. `python -m kronos_ai.report` deja `runs/kronos_vision_resultados.json`, que
+se carga en Kronos → Vision AI → «Cargar resultados».
