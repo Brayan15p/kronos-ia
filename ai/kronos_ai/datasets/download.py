@@ -76,7 +76,7 @@ class HttpRangeFile(io.RawIOBase):
             except Exception as e:  # noqa: BLE001
                 print(f"  rango {rng} falló ({e}); reintento")
             time.sleep(2 ** (i + 1))
-        raise RuntimeError("Google Drive no acepta lecturas por rango ahora; reintentar más tarde")
+        raise RuntimeError(f"El servidor no acepta lecturas por rango ahora ({self.url}); reintentar más tarde")
 
     def readable(self): return True
     def seekable(self): return True
@@ -90,7 +90,21 @@ class HttpRangeFile(io.RawIOBase):
         n = min(len(b), self.size - self.pos)
         if n <= 0:
             return 0
-        data = self._get(f"bytes={self.pos}-{self.pos + n - 1}").read()
+        # La conexión puede cortarse a mitad de la respuesta (IncompleteRead): se reintenta la
+        # lectura completa, no solo la apertura. Si aun así llega algo, se devuelve lo que llegó.
+        data = b""
+        for i in range(self.retries):
+            try:
+                data = self._get(f"bytes={self.pos}-{self.pos + n - 1}").read()
+                break
+            except Exception as e:  # noqa: BLE001 - IncompleteRead, timeout, reset
+                data = getattr(e, "partial", b"") or b""
+                if data:
+                    break
+                print(f"  lectura en {self.pos} falló ({e}); reintento", flush=True)
+                time.sleep(2 ** (i + 1))
+        if not data:
+            raise IOError(f"No se pudo leer {self.url} en la posición {self.pos}")
         b[:len(data)] = data
         self.pos += len(data)
         return len(data)
@@ -159,11 +173,30 @@ def hf_sha256sums() -> dict[str, str]:
     return {ln.split()[1]: ln.split()[0] for ln in txt.splitlines() if ln.strip()}
 
 
+def copy_range(f: "HttpRangeFile", start: int, size: int, part: Path, chunk: int = 32 << 20) -> None:
+    """Copia [start, start+size) a `part`, reanudando desde lo que ya tenga. Avanza solo por lo
+    que de verdad llegó (una lectura puede devolver menos bytes de los pedidos)."""
+    done = part.stat().st_size if part.exists() else 0
+    with open(part, "ab") as dst:
+        while done < size:
+            f.seek(start + done)
+            data = f.read(min(chunk, size - done))
+            if not data:
+                raise IOError(f"Lectura vacía en {part.name} ({done}/{size} bytes)")
+            dst.write(data)
+            done += len(data)
+    if part.stat().st_size != size:
+        raise IOError(f"Tamaño incorrecto en {part.name}: {part.stat().st_size} ≠ {size}")
+
+
 def fetch_small_hf(name: str, dest_dir: Path = paths.RAW) -> Path:
     out = dest_dir / f"{name}.zip"
     if not out.exists():
         dest_dir.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(HF.format(f=f"{name}.zip"), out)
+        f = HttpRangeFile(HF.format(f=f"{name}.zip"))  # por rangos y con reintentos: reanudable
+        part = out.with_suffix(".part")
+        copy_range(f, 0, f.size, part)
+        part.rename(out)
     if sha256(out) != hf_sha256sums()[f"{name}.zip"]:
         out.unlink()
         raise RuntimeError(f"{name}.zip: SHA-256 no coincide")
@@ -220,15 +253,7 @@ def fetch_videos_hf(video_ids: list[str], furniture: str, camera: str, max_gb: f
             continue  # ya descargado y verificado
         out.parent.mkdir(parents=True, exist_ok=True)
         part = out.with_suffix(".part")
-        done = part.stat().st_size if part.exists() else 0  # reanudable
-        with open(part, "ab") as dst:
-            while done < m["size"]:
-                n = min(32 << 20, m["size"] - done)
-                f.seek(m["offset"] + done)
-                dst.write(f.read(n))
-                done += n
-        if part.stat().st_size != m["size"]:
-            raise IOError(f"Tamaño incorrecto en {m['video_id']}")
+        copy_range(f, m["offset"], m["size"], part)  # reanudable y con reintentos
         part.rename(out)
         log[m["video_id"]] = {"path": str(out), "size": m["size"], "sha256": sha256(out),
                               "camera": camera, "source": "hf:NeqCene/ikea_asm"}
