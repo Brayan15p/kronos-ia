@@ -46,8 +46,14 @@ En redes con lista blanca, `HF_HUB_DISABLE_XET=1` hace que Hugging Face descargu
 | Videos | Espejo público `NeqCene/ikea_asm` (206,8 GB de RGB): se leen por rangos, no se guardan | Gratis |
 | Características, checkpoints, modelos | Dataset **privado** de Hugging Face (`KRONOS_HF_REPO`), una carpeta por corrida | Gratis (100 GB privados) |
 
-Configuración: secreto `HF_TOKEN` (permiso *Write*) en Kaggle (*Add-ons → Secrets*) o Colab (🔑), y tu usuario en
-`KRONOS_HF_REPO` dentro del notebook. Cada paso termina con `python -m kronos_ai.cli push`; al empezar,
+Abrir con un clic (también desde Kronos → Vision AI → «Probar el modelo»):
+[Kaggle](https://www.kaggle.com/kernels/welcome?src=https://github.com/Brayan15p/kronos-ia/blob/main/ai/notebooks/kaggle_training.ipynb) ·
+[Colab](https://colab.research.google.com/github/Brayan15p/kronos-ia/blob/main/ai/notebooks/colab_training.ipynb).
+
+Configuración: solo el secreto `HF_TOKEN` (permiso *Write*) en Kaggle (*Add-ons → Secrets*) o Colab (🔑). El dataset
+privado `<tu usuario>/kronos-data` sale del token; no hay que escribir el usuario. `MODO = 'modelo'` (por defecto)
+entrena solo el modelo que usa Kronos (manos + MS-TCN++ multitarea) y lo deja listo para descargar; `'completo'` repite
+la comparación de todos los encoders. Cada paso termina con `python -m kronos_ai.cli push`; al empezar,
 `pull` trae lo ya calculado. Si una sesión se corta, *Run all* otra vez (en Kaggle o en Colab) retoma donde quedó.
 
 Corridas:

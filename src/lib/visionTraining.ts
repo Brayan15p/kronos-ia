@@ -26,6 +26,17 @@ export const FURNITURE: Furniture[] = [
     nota: "IKEA ASM no incluye sillas. Hay que grabar y anotar video propio (o sumar otro dataset)." },
 ];
 
+/** Notebooks de entrenamiento (GPU gratis), abiertos directo desde GitHub: nada que subir a mano. */
+const NOTEBOOKS = "Brayan15p/kronos-ia/blob/main/ai/notebooks";
+export const TRAIN_LINKS = {
+  kaggle: `https://www.kaggle.com/kernels/welcome?src=https://github.com/${NOTEBOOKS}/kaggle_training.ipynb`,
+  colab: `https://colab.research.google.com/github/${NOTEBOOKS}/colab_training.ipynb`,
+  hfToken: "https://huggingface.co/settings/tokens/new?tokenType=write&description=Kronos%20IA%20(Kaggle%2FColab)",
+};
+
+/** Corrida del notebook que entrena el mueble (la mesa auxiliar tiene la suya; el resto va en la de los 4). */
+export const runFor = (furniture: string) => (furniture === "Lack_Side_Table" ? "piloto" : "todos_los_muebles_dev3");
+
 export type ModelInfo = { id: string; nombre: string; tipo: string; licencia: string; comercial: boolean };
 
 export const ENCODERS: ModelInfo[] = [

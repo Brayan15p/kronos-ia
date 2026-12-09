@@ -24,13 +24,20 @@ PATTERNS = [
     "features/**", "runs/**", "models/**",
 ]
 IGNORE = ["**/*.avi", "**/*.part", "**/*.mp4"]
+DEFAULT_REPO_NAME = "kronos-data"
 
 
 def repo_id() -> str:
+    """KRONOS_HF_REPO si está; si no, `<usuario del token>/kronos-data` (no hay que escribir el usuario a mano)."""
     rid = os.environ.get("KRONOS_HF_REPO")
-    if not rid:
-        raise SystemExit("Falta KRONOS_HF_REPO (p. ej. 'tu-usuario/kronos-data').")
-    return rid
+    if rid:
+        return rid
+    if os.environ.get("HF_TOKEN"):
+        from huggingface_hub import whoami
+        rid = f"{whoami()['name']}/{DEFAULT_REPO_NAME}"
+        os.environ["KRONOS_HF_REPO"] = rid
+        return rid
+    raise SystemExit("Falta HF_TOKEN (o KRONOS_HF_REPO, p. ej. 'tu-usuario/kronos-data').")
 
 
 def prefixed(patterns: list[str], prefix: str) -> list[str]:

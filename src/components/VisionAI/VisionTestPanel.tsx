@@ -4,7 +4,7 @@
 // dispositivo: el video no sale del navegador. No mide tiempos ni emociones ni postura.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, Square, Trash2, Upload, X, FlaskConical,
+  AlertTriangle, Camera, ExternalLink, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, Square, Trash2, Upload, X, FlaskConical,
 } from "lucide-react";
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Embedder, type EmbedderInfo } from "@/lib/browserOps/embedder";
@@ -14,7 +14,7 @@ import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInfere
 import {
   deleteModel, listStoredModels, modelsFor, parseModel, storeModel, type ModelOption, type TrainedModel,
 } from "@/lib/visionModels";
-import { FURNITURE } from "@/lib/visionTraining";
+import { FURNITURE, TRAIN_LINKS, runFor } from "@/lib/visionTraining";
 
 const DEMO = { video: "/demo/ikea_asm_lack_side_table_0024.mp4", truth: "/demo/ikea_asm_lack_side_table_0024.json" };
 const REF_FPS = 4;
@@ -279,10 +279,28 @@ const VisionTestPanel: React.FC = () => {
             onChange={(e) => { void onModelFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
           {!options.some((o) => o.kind === "trained") && (
             <span className="text-[11px] text-muted-foreground">
-              Aún no hay un modelo entrenado para este mueble. Sale de Kaggle como <code>kronos_modelo_hands_dino_mstcn_mt.json</code>.
+              Aún no hay un modelo entrenado para este mueble.
             </span>
           )}
         </div>
+        {!options.some((o) => o.kind === "trained") && FURNITURE.find((f) => f.id === furniture)?.disponible && (
+          <div className="rounded-lg border border-white/10 p-3 space-y-2">
+            <p className="text-xs font-semibold">Entrenarlo gratis (GPU de Kaggle o Colab, no tu equipo)</p>
+            <ol className="text-[11px] text-muted-foreground list-decimal pl-4 space-y-0.5">
+              <li>Crea un token de Hugging Face con permiso de escritura. Ahí se guarda todo, en un dataset privado tuyo.</li>
+              <li>Abre el notebook y guarda el token como secreto <code>HF_TOKEN</code>. En Kaggle: <em>Add-ons → Secrets</em>, GPU T4 e Internet activos.</li>
+              <li>Deja <code>RUN = '{runFor(furniture)}'</code> y dale <em>Run all</em>. Si la sesión se corta, <em>Run all</em> otra vez: retoma donde quedó.</li>
+              <li>Al final descarga <code>kronos_modelo_hands_dino_mstcn_mt.json</code> y cárgalo aquí arriba.</li>
+            </ol>
+            <div className="flex flex-wrap gap-2">
+              {([[TRAIN_LINKS.hfToken, "1 · Token de Hugging Face"], [TRAIN_LINKS.kaggle, "2 · Abrir en Kaggle"], [TRAIN_LINKS.colab, "o en Colab"]] as const).map(([href, label]) => (
+                <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="btn-secondary-glass text-xs flex items-center gap-1">
+                  <ExternalLink className="w-3.5 h-3.5" /> {label}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </Step>
 
       <Step n={3} title="Video">
