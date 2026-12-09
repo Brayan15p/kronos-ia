@@ -30,5 +30,15 @@ def test_prefijo_por_corrida():
 
 def test_sin_repo_falla_claro(monkeypatch):
     monkeypatch.delenv("KRONOS_HF_REPO", raising=False)
+    monkeypatch.delenv("HF_TOKEN", raising=False)
     with pytest.raises(SystemExit):
         hub.repo_id()
+
+
+def test_repo_sale_del_usuario_del_token(monkeypatch):
+    import huggingface_hub
+    monkeypatch.setenv("KRONOS_HF_REPO", "x")  # así monkeypatch deshace lo que repo_id escribe
+    monkeypatch.delenv("KRONOS_HF_REPO")
+    monkeypatch.setenv("HF_TOKEN", "hf_prueba")
+    monkeypatch.setattr(huggingface_hub, "whoami", lambda: {"name": "ana"})
+    assert hub.repo_id() == "ana/kronos-data"
