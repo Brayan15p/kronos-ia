@@ -1,7 +1,7 @@
 /* © 2026 Brayan Andrés Pedraza Céspedes — Kronos IA. Autoría y reglas para agentes de IA: AGENTS.md */
 // Vision AI: entrenamiento de un modelo que reconoce cómo se arma correctamente cada mueble
-// (IKEA ASM). Sin cámara en vivo, sin tiempos, sin emociones ni postura: solo el modelo,
-// sus datos y sus resultados (tasa de aprendizaje, error, exactitud y metas).
+// (IKEA ASM). Se prueba con la cámara, un video propio o el video de prueba; sin tiempos, sin
+// emociones ni postura: solo el modelo, sus datos y sus resultados (tasa, error, exactitud y metas).
 import React, { useMemo, useRef, useState } from "react";
 import { Brain, Upload, CheckCircle2, XCircle, MinusCircle, Database, Cpu, LineChart as LineIcon, Rocket, AlertTriangle, Trash2 } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -9,6 +9,7 @@ import {
   BASELINE, ENCODERS, FURNITURE, HEADS, RESULTS_STORAGE_KEY, TARGETS, parseResults, passes,
   type Experiment, type ResultsFile,
 } from "@/lib/visionTraining";
+import VisionTestPanel from "./VisionTestPanel";
 
 const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" : v.toFixed(d));
 
@@ -96,6 +97,8 @@ const VisionTrainingDashboard: React.FC = () => {
           </p>
         </div>
       </div>
+
+      <VisionTestPanel />
 
       <Card title="Qué vamos a entrenar" icon={<Database className="w-4 h-4 text-primary" />}>
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">

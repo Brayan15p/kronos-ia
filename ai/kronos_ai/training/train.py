@@ -194,6 +194,7 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         torch.save(model.state_dict(), mdir / "head.pt")
         (mdir / "config.json").write_text(json.dumps({
             "model_version": f"kronos-har-{tag.replace('_', '-')}-pilot-v0", "encoder": encoder, "head": kind,
+            "furniture": cfg["dataset"]["furniture"],
             "n_outputs": C + V + O, "multitask": multitask,
             "encoder_revision": None, "classes": classes, "taxonomy_version": TAXONOMY_VERSION,
             "features": cfg["features"], "abstention_threshold": tau,

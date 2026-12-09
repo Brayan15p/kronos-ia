@@ -7,6 +7,9 @@ import type { Sample } from "./operationMemory";
 
 const WASM_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+/** MediaPipe Pose: codos (13, 14) y muñecas (15, 16), los mismos puntos COCO (7–10) del entrenamiento. */
+const ARM_IDX = [13, 14, 15, 16];
 /** Lado del recorte que recibe DINOv2 (su procesador lo lleva a 224 × 224). */
 export const CROP_SIZE = 224;
 /** Ancho máximo del cuadro para buscar manos: suficiente para MediaPipe y más rápido. */
@@ -16,17 +19,37 @@ export interface SampleProgress { done: number; total: number; msPerFrame: numbe
 
 export interface SampleOptions {
   fps?: number;
+  /** "hands": manos de MediaPipe (modo por referencia). "arms": codos y muñecas, como el entrenamiento. */
+  crop?: "hands" | "arms";
+  pad?: number;
+  minSide?: number;
+  /** Entrega el recorte de 224 × 224 tal cual a DINOv2 (sin el recorte central del procesador). */
+  direct?: boolean;
   signal?: AbortSignal;
   onProgress?: (p: SampleProgress) => void;
 }
 
 type HandDetector = { detectForVideo(frame: HTMLCanvasElement, ts: number): { landmarks: NormPoint[][] }; close(): void };
 
-/** Detector de manos de MediaPipe; null si no se pudo cargar (sin red, navegador antiguo). */
-async function createHandDetector(): Promise<HandDetector | null> {
+/** Detector de manos (o de codos y muñecas) de MediaPipe; null si no se pudo cargar (sin red, navegador antiguo). */
+async function createHandDetector(kind: "hands" | "arms" = "hands"): Promise<HandDetector | null> {
   try {
-    const { FilesetResolver, HandLandmarker } = await import("@mediapipe/tasks-vision");
+    const { FilesetResolver, HandLandmarker, PoseLandmarker } = await import("@mediapipe/tasks-vision");
     const fileset = await FilesetResolver.forVisionTasks(WASM_CDN);
+    if (kind === "arms") {
+      const make = (delegate: "GPU" | "CPU") => PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: POSE_MODEL, delegate }, runningMode: "VIDEO", numPoses: 1,
+      });
+      let pose: Awaited<ReturnType<typeof make>>;
+      try { pose = await make("GPU"); } catch { pose = await make("CPU"); }
+      return {
+        detectForVideo: (frame, ts) => ({
+          landmarks: pose.detectForVideo(frame, ts).landmarks.slice(0, 1)
+            .map((lm) => ARM_IDX.map((i) => lm[i]).filter((p) => p && (p.visibility ?? 1) > 0.3)),
+        }),
+        close: () => pose.close(),
+      };
+    }
     const make = (delegate: "GPU" | "CPU") => HandLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: HAND_MODEL, delegate },
       runningMode: "VIDEO",
@@ -59,14 +82,26 @@ async function openVideo(url: string): Promise<HTMLVideoElement> {
     video.onloadeddata = () => resolve();
     video.onerror = () => reject(new Error("El navegador no puede abrir este video. Prueba con MP4 (H.264)."));
   });
+  if (!Number.isFinite(video.duration)) {
+    // Los clips grabados con la cámara (WebM de MediaRecorder) no traen duración: forzar a que la calcule.
+    await new Promise<void>((resolve) => {
+      const done = () => { video.removeEventListener("durationchange", check); resolve(); };
+      const check = () => { if (Number.isFinite(video.duration)) done(); };
+      video.addEventListener("durationchange", check);
+      video.currentTime = 1e101;
+      setTimeout(done, 5000);
+    });
+    video.currentTime = 0;
+  }
   return video;
 }
 
 /** Muestrea el video a `fps` cuadros por segundo y devuelve un vector por instante. */
 export async function sampleVideo(url: string, embedder: Embedder, opts: SampleOptions = {}): Promise<Sample[]> {
-  const { fps = 2, signal, onProgress } = opts;
+  const { fps = 2, signal, onProgress, crop: cropMode = "hands", direct = false } = opts;
+  const boxOpts = { pad: opts.pad ?? (cropMode === "arms" ? 0.6 : 0.35), minSide: opts.minSide ?? (cropMode === "arms" ? 0.25 : 0.2) };
   const video = await openVideo(url);
-  const detector = await createHandDetector();
+  const detector = await createHandDetector(cropMode);
   try {
     const scale = Math.min(1, MAX_FRAME_WIDTH / video.videoWidth);
     const w = Math.max(1, Math.round(video.videoWidth * scale));
@@ -81,6 +116,7 @@ export async function sampleVideo(url: string, embedder: Embedder, opts: SampleO
     const dt = 1 / fps;
     const total = Math.max(1, Math.floor(video.duration / dt));
     const samples: Sample[] = [];
+    let lastBox: ReturnType<typeof handsBox> = null;
     const started = performance.now();
     for (let i = 0; i < total; i++) {
       if (signal?.aborted) throw new DOMException("Análisis cancelado.", "AbortError");
@@ -88,10 +124,13 @@ export async function sampleVideo(url: string, embedder: Embedder, opts: SampleO
       await seek(video, t);
       fctx.drawImage(video, 0, 0, w, h);
       const hands = detector?.detectForVideo(frame, Math.round(t * 1000) + 1).landmarks ?? [];
-      const box = handsBox(hands, w, h) ?? centerBox(w, h);
+      const found = handsBox(hands, w, h, boxOpts);
+      // Con codos y muñecas se conserva la última caja si la persona se pierde un momento (como el entrenamiento).
+      if (found || cropMode === "hands") lastBox = found;
+      const box = lastBox ?? centerBox(w, h);
       cctx.drawImage(frame, box.x, box.y, box.size, box.size, 0, 0, CROP_SIZE, CROP_SIZE);
-      const vec = await embedder.embed(cctx.getImageData(0, 0, CROP_SIZE, CROP_SIZE));
-      samples.push({ t, vec, hands: hands.length > 0 });
+      const vec = await embedder.embed(cctx.getImageData(0, 0, CROP_SIZE, CROP_SIZE), { direct });
+      samples.push({ t, vec, hands: hands.some((h) => h.length > 0) });
       onProgress?.({ done: i + 1, total, msPerFrame: (performance.now() - started) / (i + 1) });
     }
     return samples;
