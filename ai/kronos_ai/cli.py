@@ -17,6 +17,7 @@ from . import paths
 
 def cmd_diagnose(_):
     import torch
+    paths.ensure()  # KRONOS_DATA puede no existir todavía (p. ej. /kaggle/tmp en sesiones nuevas)
     info = {"python": sys.version.split()[0], "platform": platform.platform(),
             "cpu_count": __import__("os").cpu_count(), "torch": torch.__version__,
             "cuda": torch.cuda.is_available(),
