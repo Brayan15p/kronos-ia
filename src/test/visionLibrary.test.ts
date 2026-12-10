@@ -41,3 +41,18 @@ describe("biblioteca de videos del laboratorio", () => {
     expect(nextStep([{ status: "reconocido", recognition: rec(false) }], true).tab).toBe("modelo");
   });
 });
+
+describe("videos aptos para entrenar", async () => {
+  const { trainable } = await import("@/lib/visionLibrary");
+  const seg = (needsReview: boolean) => ({ step: 0, start: 0, end: 1, duration: 1, confidence: 1, needsReview });
+  const teaching = { videoId: "m", stepNames: ["A", "B"], spans: [], at: "" };
+  const v = (id: string, names: string[], doubt: boolean, empty = false) => ({
+    id, name: id, size: 1, duration: 1, addedAt: "", status: "reconocido" as const, thumb: "", blob: new Blob(),
+    recognition: { stepNames: names, segments: empty ? [] : [seg(false), seg(doubt)], origin: "corregido" as const, at: "" },
+  });
+  it("solo entran videos con todo confirmado y los mismos pasos", () => {
+    const list = [v("ok", ["A", "B"], false), v("dudoso", ["A", "B"], true), v("otros", ["A"], false), v("vacio", ["A", "B"], false, true)];
+    expect(trainable(list, teaching).map((x) => x.id)).toEqual(["ok"]);
+    expect(trainable(list, null)).toEqual([]);
+  });
+});

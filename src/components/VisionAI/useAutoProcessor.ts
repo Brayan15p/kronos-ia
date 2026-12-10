@@ -7,7 +7,8 @@ import { Embedder } from "@/lib/browserOps/embedder";
 import { sampleVideo } from "@/lib/browserOps/videoSampler";
 import type { Segment } from "@/lib/browserOps/operationMemory";
 import { REF_FPS, friendlyError, recognizeWithTeacher, type Teaching } from "@/lib/visionAuto";
-import { getFeatures, getTeaching, putFeatures, putTeaching, putVideo, type LabVideo } from "@/lib/visionLibrary";
+import { recognizeWithModel } from "@/lib/visionTrainer";
+import { getActiveModel, getFeatures, getTeaching, putFeatures, putTeaching, putVideo, type LabVideo } from "@/lib/visionLibrary";
 
 export type Processing = { id: string; phase: "modelo" | "video"; done: number; total: number; download: number };
 
@@ -29,10 +30,14 @@ export function useAutoProcessor(videos: LabVideo[], refresh: () => Promise<unkn
   /** Reconoce un video con lo enseñado (si hay). No toca videos corregidos ni el video maestro. */
   const recognizeOne = useCallback(async (v: LabVideo, t: Teaching | null): Promise<LabVideo> => {
     if (!t || v.id === t.videoId || v.recognition?.origin === "corregido") return v;
-    const [teacher, target] = await Promise.all([getFeatures(t.videoId), getFeatures(v.id)]);
-    if (!teacher || !target) return v;
-    const { segments } = recognizeWithTeacher(teacher.samples, t, target.samples);
-    return { ...v, status: "reconocido", recognition: { stepNames: t.stepNames, segments, origin: "auto", at: new Date().toISOString() } };
+    const [teacher, target, own] = await Promise.all([getFeatures(t.videoId), getFeatures(v.id), getActiveModel(t.stepNames).catch(() => null)]);
+    if (!target) return v;
+    // Con un modelo propio activo (entrenado con estos mismos pasos) se usa ese; si no, la referencia.
+    let segments: Segment[];
+    if (own) segments = recognizeWithModel(own, target.samples, 1 / REF_FPS);
+    else if (teacher) segments = recognizeWithTeacher(teacher.samples, t, target.samples).segments;
+    else return v;
+    return { ...v, status: "reconocido", recognition: { stepNames: t.stepNames, segments, origin: "auto", at: new Date().toISOString(), model: own ? `v${own.version}` : "referencia" } };
   }, []);
 
   // Autorreparación: videos ya analizados que quedaron sin reconocer (p. ej. se cerró la pestaña a mitad).
@@ -105,9 +110,21 @@ export function useAutoProcessor(videos: LabVideo[], refresh: () => Promise<unkn
     await refresh();
   }, [videos, recognizeOne, refresh]);
 
+  /** Tras activar un modelo nuevo: vuelve a reconocer lo automático (nunca lo revisado a mano). */
+  const reRecognize = useCallback(async () => {
+    const t = teachingRef.current;
+    if (!t) return;
+    for (const v of videos) {
+      if (v.recognition?.origin !== "auto") continue;
+      const updated = await recognizeOne(v, t).catch(() => v);
+      if (updated !== v) await putVideo(updated);
+    }
+    await refresh();
+  }, [videos, recognizeOne, refresh]);
+
   const retry = (id: string) => setFailed((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== id)));
   const cancel = () => { setPaused(true); abortRef.current?.abort(); };
   const resume = () => setPaused(false);
 
-  return { processing, failed, teaching, paused, teach, retry, cancel, resume };
+  return { processing, failed, teaching, paused, teach, retry, cancel, resume, reRecognize };
 }

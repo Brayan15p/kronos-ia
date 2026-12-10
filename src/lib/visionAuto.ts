@@ -21,6 +21,8 @@ export type Recognition = {
   /** "auto" = propuesto por Kronos; "enseñado" = el video maestro; "corregido" = el usuario lo revisó. */
   origin: "auto" | "enseñado" | "corregido";
   at: string;
+  /** Con qué se reconoció: "referencia" o la versión del modelo propio ("v2"). */
+  model?: string;
 };
 
 /** Reconoce las operaciones de `target` usando los ejemplos marcados en el video maestro. */

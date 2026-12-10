@@ -4,13 +4,13 @@
 // videos se guardan en este equipo y no se suben a ningún servidor.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, Award, BookOpen, CheckCircle2, Clock, Cpu, Database, ExternalLink, Film, FlaskConical, Layers,
+  ArrowRight, Award, BookOpen, CheckCircle2, Cpu, Database, ExternalLink, Film, FlaskConical, Layers,
   ListChecks, Lock, Rocket, ScanEye, Sparkles, Trash2, Upload, Video,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ErrorBar, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import {
-  STATUS_LABEL, advanceStatus, deleteVideo, getFeatures, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize,
+  STATUS_LABEL, advanceStatus, deleteVideo, getActiveVersion, getFeatures, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize,
   type LabVideo,
 } from "@/lib/visionLibrary";
 import { BASELINE, ENCODERS, FURNITURE, HEADS, TRAIN_LINKS } from "@/lib/visionTraining";
@@ -18,6 +18,7 @@ import { listStoredModels } from "@/lib/visionModels";
 import VisionTestPanel, { type LabSelection } from "./VisionTestPanel";
 import TrainingRunsCard from "./TrainingRunsCard";
 import ReviewBoard from "./ReviewBoard";
+import TrainHere from "./TrainHere";
 import { useAutoProcessor } from "./useAutoProcessor";
 import type { Segment, TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { LabCard as Card } from "./LabCard";
@@ -86,6 +87,9 @@ const VisionLab: React.FC = () => {
   const [dragOver, setDragOver] = useState(false);
   const [selection, setSelection] = useState<LabSelection | null>(null);
   const [trainedCount, setTrainedCount] = useState(0);
+  const [ownActive, setOwnActive] = useState<number | null>(null);
+  const loadActive = useCallback(() => getActiveVersion().then((v) => setOwnActive(v ?? null)).catch(() => setOwnActive(null)), []);
+  useEffect(() => { void loadActive(); }, [loadActive]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(() => listVideos().then(setVideos).catch(() => setVideos([])).finally(() => setLoaded(true)), []);
@@ -172,7 +176,7 @@ const VisionLab: React.FC = () => {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative">
           <Kpi icon={Film} label="Videos en el laboratorio" value={String(stats.total)} detail={stats.total ? `${num(stats.minutos)} min de proceso` : "Aún no hay videos"} />
-          <Kpi icon={ListChecks} label="Con operaciones reconocidas" value={`${stats.reconocidos} / ${stats.total}`} detail={trainedCount ? `${trainedCount} modelo(s) entrenado(s) en este equipo` : "Modelo «por referencia» listo"} />
+          <Kpi icon={ListChecks} label="Con operaciones reconocidas" value={`${stats.reconocidos} / ${stats.total}`} detail={ownActive ? `Con tu modelo propio v${ownActive}` : trainedCount ? `${trainedCount} modelo(s) de Kaggle/Colab en este equipo` : "Modelo «por referencia» listo"} />
           <Kpi icon={Award} accent label="Mejor modelo de uso comercial" value={`F1@50 ${num(BEST_COMMERCIAL.f1_50)}`}
             detail={`Exactitud ${num(BEST_COMMERCIAL.exactitud)} % · piloto, 6 videos de prueba`} />
         </div>
@@ -280,14 +284,16 @@ const VisionLab: React.FC = () => {
 
       {/* 3 · Modelo */}
       <div id="lab-modelo" role="tabpanel" hidden={tab !== "modelo"} className="space-y-4">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <TrainHere videos={videos} teaching={auto.teaching} onActivated={() => { void loadActive(); void auto.reRecognize(); }} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <Card title="Por referencia" subtitle="Disponible ya · sin entrenar" icon={<Sparkles className="w-4 h-4 text-emerald-400" />}>
             <p className="text-xs text-muted-foreground">
               Marcas dónde empieza cada paso en <b>un</b> ciclo y Kronos reconoce los demás por parecido (DINOv2 en las manos). Sirve para cualquier tarea.
             </p>
             <button onClick={() => setTab(videos.length ? "videos" : "revisar")} className="btn-secondary-glass text-xs">Usarlo en «Revisar» →</button>
           </Card>
-          <Card title="Entrenado con GPU gratis" subtitle="Kaggle o Colab · el más preciso hoy" icon={<Rocket className="w-4 h-4 text-primary" />}>
+          <Card title="Entrenamiento pesado con GPU gratis" subtitle="Kaggle o Colab · modelos grandes con IKEA ASM" icon={<Rocket className="w-4 h-4 text-primary" />}>
             <ol className="text-xs text-muted-foreground list-decimal pl-4 space-y-1">
               <li>Crea un token de Hugging Face con permiso de escritura (ahí se guarda todo, en privado).</li>
               <li>Abre el notebook, guarda el token como secreto <code>HF_TOKEN</code> y activa GPU T4 e Internet.</li>
@@ -299,13 +305,6 @@ const VisionLab: React.FC = () => {
                 <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="btn-secondary-glass text-xs flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" /> {label}</a>
               ))}
             </div>
-          </Card>
-          <Card title="Entrenar aquí, en el navegador" subtitle="En construcción" icon={<Clock className="w-4 h-4 text-amber-400" />}>
-            <p className="text-xs text-muted-foreground">
-              Con tus videos revisados, Kronos entrenará solo la parte que aprende las operaciones, en tu equipo (WebGPU), en minutos y sin cuentas externas.
-              Cada versión se comparará con la anterior y se quedará la mejor.
-            </p>
-            <p className="text-[11px] text-amber-400/90">Próxima entrega del laboratorio.</p>
           </Card>
         </div>
 
