@@ -9,15 +9,15 @@ import {
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Embedder, type EmbedderInfo } from "@/lib/browserOps/embedder";
 import { sampleVideo } from "@/lib/browserOps/videoSampler";
-import { recognize, NO_STEP, type Sample, type TaughtSpan } from "@/lib/browserOps/operationMemory";
+import { recognize, NO_STEP, type Sample, type Segment, type TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInference";
 import {
   deleteModel, listStoredModels, modelsFor, parseModel, storeModel, type ModelOption, type TrainedModel,
 } from "@/lib/visionModels";
 import { FURNITURE } from "@/lib/visionTraining";
+import { REF_FPS } from "@/lib/visionAuto";
 
 const DEMO = { video: "/demo/ikea_asm_lack_side_table_0024.mp4", truth: "/demo/ikea_asm_lack_side_table_0024.json" };
-const REF_FPS = 4;
 const PALETTE = ["#0ea5e9", "#22c55e", "#f59e0b", "#a855f7", "#ef4444", "#14b8a6", "#ec4899", "#84cc16", "#f97316", "#6366f1", "#06b6d4", "#eab308"];
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -58,7 +58,7 @@ const Timeline: React.FC<{ label: string; spans: { start: number; end: number; k
 );
 
 /** Video elegido en la biblioteca del laboratorio. `url` es un blob URL que este panel libera al cambiarlo. */
-export type LabSelection = { id: string; url: string; name: string };
+export type LabSelection = { id: string; url: string; name: string; samples?: Sample[] };
 
 type Props = {
   /** Video que llega desde la biblioteca; al cambiar, el panel lo abre listo para analizar. */
@@ -67,9 +67,11 @@ type Props = {
   onProgress?: (id: string, status: "analizado" | "reconocido") => void;
   /** Lleva a la pestaña donde se explica cómo entrenar un modelo propio. */
   onGoTrain?: () => void;
+  /** El usuario marcó los pasos en un video de la biblioteca: con eso se reconocen los demás. */
+  onTeach?: (videoId: string, stepNames: string[], spans: TaughtSpan[], segments: Segment[]) => void;
 };
 
-const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain }) => {
+const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, onTeach }) => {
   const { steps: studySteps } = useTimeStudy();
   const [furniture, setFurniture] = useState("Lack_Side_Table");
   const [stored, setStored] = useState<TrainedModel[]>([]);
@@ -198,6 +200,11 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain }) 
     if (!videoUrl) return;
     setError(null); setResult(null);
     const abort = new AbortController(); abortRef.current = abort;
+    // Video de la biblioteca ya recorrido en segundo plano: se reutilizan sus vectores.
+    if (model.kind === "reference" && libId && selection?.samples?.length) {
+      setSamples(selection.samples); setPhase("ready");
+      return;
+    }
     try {
       setPhase("model");
       embedderRef.current ??= new Embedder((_, p) => setDownload(Math.round(p)));
@@ -246,6 +253,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain }) 
     }));
     const duration = samples.length ? samples[samples.length - 1].t + 1 / REF_FPS : 0;
     setResult({ spans, agreement: truth && source === "demo" ? agreement(spans, truth.segments, duration) : undefined });
+    if (libId) onTeach?.(libId, stepNames, taught, r.segments);
   };
 
   const colorOf = useMemo(() => {

@@ -32,8 +32,12 @@ describe("biblioteca de videos del laboratorio", () => {
   });
 
   it("sugiere un único siguiente paso según el avance", () => {
+    const seg = (needsReview: boolean) => ({ step: 0, start: 0, end: 1, duration: 1, confidence: 1, needsReview });
+    const rec = (needsReview: boolean) => ({ stepNames: ["A"], segments: [seg(needsReview)], origin: "auto" as const, at: "" });
     expect(nextStep([]).tab).toBe("videos");
-    expect(nextStep([{ status: "nuevo" }]).tab).toBe("revisar");
-    expect(nextStep([{ status: "nuevo" }, { status: "reconocido" }]).tab).toBe("modelo");
+    expect(nextStep([{ status: "nuevo" }]).text).toMatch(/Enseña/);
+    expect(nextStep([{ status: "reconocido", recognition: rec(true) }], true).text).toMatch(/Revisa 1/);
+    expect(nextStep([{ status: "reconocido", recognition: rec(false) }, { status: "nuevo" }], true).tab).toBe("videos");
+    expect(nextStep([{ status: "reconocido", recognition: rec(false) }], true).tab).toBe("modelo");
   });
 });

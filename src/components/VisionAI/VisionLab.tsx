@@ -10,13 +10,16 @@ import {
 import { Bar, BarChart, CartesianGrid, Cell, ErrorBar, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import {
-  STATUS_LABEL, advanceStatus, deleteVideo, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize,
+  STATUS_LABEL, advanceStatus, deleteVideo, getFeatures, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize,
   type LabVideo,
 } from "@/lib/visionLibrary";
 import { BASELINE, ENCODERS, FURNITURE, HEADS, TRAIN_LINKS } from "@/lib/visionTraining";
 import { listStoredModels } from "@/lib/visionModels";
 import VisionTestPanel, { type LabSelection } from "./VisionTestPanel";
 import TrainingRunsCard from "./TrainingRunsCard";
+import ReviewBoard from "./ReviewBoard";
+import { useAutoProcessor } from "./useAutoProcessor";
+import type { Segment, TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { LabCard as Card } from "./LabCard";
 
 type Tab = "videos" | "revisar" | "modelo" | "resultados";
@@ -88,8 +91,9 @@ const VisionLab: React.FC = () => {
   const refresh = useCallback(() => listVideos().then(setVideos).catch(() => setVideos([])).finally(() => setLoaded(true)), []);
   useEffect(() => { void refresh(); listStoredModels().then((m) => setTrainedCount(m.length)).catch(() => setTrainedCount(0)); }, [refresh]);
 
+  const auto = useAutoProcessor(videos, refresh);
   const stats = summarize(videos);
-  const next = nextStep(videos);
+  const next = nextStep(videos, !!auto.teaching);
 
   const addFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -111,10 +115,23 @@ const VisionLab: React.FC = () => {
     await refresh();
   };
 
-  const openInReview = (v: LabVideo) => {
-    setSelection({ id: v.id, url: URL.createObjectURL(v.blob), name: v.name });
+  const openInReview = async (v: LabVideo) => {
+    const f = await getFeatures(v.id).catch(() => undefined);
+    setSelection({ id: v.id, url: URL.createObjectURL(v.blob), name: v.name, samples: f?.samples });
     setTab("revisar");
   };
+
+  const saveReview = async (v: LabVideo, segments: Segment[]) => {
+    const origin = v.recognition?.origin === "enseñado" ? "enseñado" : "corregido";
+    await putVideo({ ...v, status: "reconocido", recognition: { ...v.recognition!, segments, origin, at: new Date().toISOString() } });
+    await refresh();
+  };
+
+  const onTeach = useCallback((videoId: string, stepNames: string[], spans: TaughtSpan[], segments: Segment[]) => {
+    void auto.teach({ videoId, stepNames, spans, at: new Date().toISOString() }, segments)
+      .then(() => toast.success("Pasos aprendidos: Kronos reconocerá solo tus otros videos."))
+      .catch(() => toast.error("No se pudieron guardar los pasos enseñados."));
+  }, [auto]);
 
   const remove = async (v: LabVideo) => {
     if (!window.confirm(`¿Borrar «${v.name}» del laboratorio? Se elimina solo de este navegador.`)) return;
@@ -204,13 +221,19 @@ const VisionLab: React.FC = () => {
             onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
           <p className="text-[11px] text-muted-foreground mt-4">Consejo: cámara fija, de frente a la mesa, con brazos y manos a la vista. Mejor 10–20 ciclos seguidos.</p>
           {adding > 0 && <p role="status" className="text-xs text-primary mt-2">Guardando {adding} video(s)…</p>}
+          {(auto.processing || auto.paused) && (
+            <p className="text-[11px] text-muted-foreground mt-2">
+              {auto.paused ? "Análisis automático en pausa. " : "Kronos analiza tus videos en segundo plano (puedes seguir trabajando). "}
+              <button className="underline text-primary" onClick={auto.paused ? auto.resume : auto.cancel}>{auto.paused ? "Reanudar" : "Pausar"}</button>
+            </p>
+          )}
         </div>
 
         {loaded && videos.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {videos.map((v) => (
               <article key={v.id} className={`glass-card overflow-hidden flex flex-col ${selection?.id === v.id ? "ring-1 ring-primary" : ""}`}>
-                <button onClick={() => openInReview(v)} className="relative aspect-video bg-black/60 group" aria-label={`Revisar ${v.name}`}>
+                <button onClick={() => void openInReview(v)} className="relative aspect-video bg-black/60 group" aria-label={`Revisar ${v.name}`}>
                   {v.thumb ? <img src={v.thumb} alt="" className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <Video className="w-8 h-8 text-muted-foreground absolute inset-0 m-auto" />}
                   <span className="absolute bottom-1.5 right-1.5 text-[10px] font-mono bg-black/70 text-white rounded px-1.5 py-0.5">{formatDuration(v.duration)}</span>
                 </button>
@@ -221,8 +244,25 @@ const VisionLab: React.FC = () => {
                     <span>{formatBytes(v.size)}</span>
                     <span className="ml-auto">{new Date(v.addedAt).toLocaleDateString("es-CO")}</span>
                   </div>
+                  {auto.processing?.id === v.id && (
+                    <div role="status" className="text-[11px] text-primary">
+                      {auto.processing.phase === "modelo"
+                        ? `Preparando el modelo de visión (solo la primera vez)… ${auto.processing.download || 0} %`
+                        : `Analizando ${auto.processing.done} de ${auto.processing.total || "…"} cuadros`}
+                      <div className="h-1 bg-white/10 rounded mt-1"><div className="h-1 bg-primary rounded transition-all"
+                        style={{ width: `${auto.processing.phase === "modelo" ? auto.processing.download : (auto.processing.done / Math.max(1, auto.processing.total)) * 100}%` }} /></div>
+                    </div>
+                  )}
+                  {auto.failed[v.id] && (
+                    <p className="text-[11px] text-red-400">No se pudo analizar: {auto.failed[v.id]}{" "}
+                      <button className="underline" onClick={() => auto.retry(v.id)}>Reintentar</button></p>
+                  )}
+                  {v.recognition && (() => {
+                    const n = v.recognition.segments.filter((s) => s.needsReview).length;
+                    return <p className={`text-[11px] ${n ? "text-amber-400" : "text-emerald-400"}`}>{n ? `${n} tramo(s) por revisar` : "Operaciones confirmadas"}</p>;
+                  })()}
                   <div className="flex gap-2 mt-auto pt-1">
-                    <button onClick={() => openInReview(v)} className="btn-primary-glass text-xs flex-1 flex items-center justify-center gap-1"><ScanEye className="w-3.5 h-3.5" /> Revisar</button>
+                    <button onClick={() => void openInReview(v)} className="btn-primary-glass text-xs flex-1 flex items-center justify-center gap-1"><ScanEye className="w-3.5 h-3.5" /> Revisar</button>
                     <button onClick={() => void remove(v)} aria-label={`Borrar ${v.name}`} className="btn-secondary-glass text-xs px-2"><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
@@ -233,8 +273,9 @@ const VisionLab: React.FC = () => {
       </div>
 
       {/* 2 · Revisar (siempre montado: conserva el análisis al cambiar de pestaña) */}
-      <div id="lab-revisar" role="tabpanel" hidden={tab !== "revisar"}>
-        <VisionTestPanel selection={selection} onProgress={onProgress} onGoTrain={() => setTab("modelo")} />
+      <div id="lab-revisar" role="tabpanel" hidden={tab !== "revisar"} className="space-y-4">
+        <ReviewBoard videos={videos} teaching={auto.teaching} onSave={(v, s) => void saveReview(v, s)} onOpen={(v) => void openInReview(v)} />
+        <VisionTestPanel selection={selection} onProgress={onProgress} onGoTrain={() => setTab("modelo")} onTeach={onTeach} />
       </div>
 
       {/* 3 · Modelo */}
