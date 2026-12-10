@@ -42,3 +42,4 @@ Para ver los commits de cada agente: `git log --grep="^Agent:"` o `git log --for
 | 2026-12-09 | Claude Code | `fix/descarga-reintentos` | Descarga por rangos: se reintenta la lectura completa (IncompleteRead en Kaggle), la copia avanza solo por los bytes recibidos y `utility_files` baja por rangos reanudables |
 | 2026-12-04 | Claude Code | `docs/alcance` | Inventario real de servicios, alcance centrado en Vision AI, ramas dev/qa y flujo de entornos (docs/ALCANCE_Y_ENTORNOS.md, AGENTS.md) |
 | 2026-12-10 | Claude Code | `claude-code/eloquent-einstein-0i0v0y` | Lleva ALCANCE_Y_ENTORNOS a `main` (el PR #16 se fusionó en `dev`) y actualiza su estado: interruptor hecho, dev/qa desfasadas |
+| 2026-12-10 | Claude Code | `claude-code/eloquent-einstein-0i0v0y` | Laboratorio de Vision AI: 4 pasos (Videos · Revisar · Modelo · Resultados), biblioteca de videos local (IndexedDB) con carga múltiple y miniaturas, resultados con gráfico y glosario; sin instrucciones duplicadas |

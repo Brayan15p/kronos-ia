@@ -31,9 +31,9 @@ const SSTDashboard = lazy(() => import("@/components/SSTDashboard"));
 const ErgonomicCostAnalysis = lazy(() => import("@/components/ErgonomicCostAnalysis"));
 const SSTRecommendations = lazy(() => import("@/components/SSTRecommendations"));
 const SGSSTPackage = lazy(() => import("@/components/SGSST/SGSSTPackage"));
-// Vision AI = entrenamiento del modelo de ensamble (IKEA ASM). La cámara en vivo con therbligs,
+// Vision AI = Laboratorio: videos → revisar → modelo → resultados. La cámara en vivo con therbligs,
 // tiempos, emociones y postura quedó fuera de la vista (el código sigue en components/VisionAI).
-const VisionAIDashboard = lazy(() => import("@/components/VisionAI/VisionTrainingDashboard"));
+const VisionAIDashboard = lazy(() => import("@/components/VisionAI/VisionLab"));
 const KPICenterDashboard = lazy(() => import("@/components/KPICenter/KPICenterDashboard"));
 const CloudWorkspace = lazy(() => import("@/components/Cloud/CloudWorkspace"));
 const LineBalancing = lazy(() => import("@/components/LineBalance/LineBalancing"));

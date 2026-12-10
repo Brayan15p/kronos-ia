@@ -4,7 +4,7 @@
 // dispositivo: el video no sale del navegador. No mide tiempos ni emociones ni postura.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, Camera, ExternalLink, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, Square, Trash2, Upload, X, FlaskConical,
+  AlertTriangle, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, Square, Trash2, Upload, X, FlaskConical,
 } from "lucide-react";
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Embedder, type EmbedderInfo } from "@/lib/browserOps/embedder";
@@ -14,7 +14,7 @@ import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInfere
 import {
   deleteModel, listStoredModels, modelsFor, parseModel, storeModel, type ModelOption, type TrainedModel,
 } from "@/lib/visionModels";
-import { FURNITURE, TRAIN_LINKS, runFor } from "@/lib/visionTraining";
+import { FURNITURE } from "@/lib/visionTraining";
 
 const DEMO = { video: "/demo/ikea_asm_lack_side_table_0024.mp4", truth: "/demo/ikea_asm_lack_side_table_0024.json" };
 const REF_FPS = 4;
@@ -57,7 +57,19 @@ const Timeline: React.FC<{ label: string; spans: { start: number; end: number; k
   </div>
 );
 
-const VisionTestPanel: React.FC = () => {
+/** Video elegido en la biblioteca del laboratorio. `url` es un blob URL que este panel libera al cambiarlo. */
+export type LabSelection = { id: string; url: string; name: string };
+
+type Props = {
+  /** Video que llega desde la biblioteca; al cambiar, el panel lo abre listo para analizar. */
+  selection?: LabSelection | null;
+  /** Avisa el avance de un video de la biblioteca: ya analizado o con operaciones reconocidas. */
+  onProgress?: (id: string, status: "analizado" | "reconocido") => void;
+  /** Lleva a la pestaña donde se explica cómo entrenar un modelo propio. */
+  onGoTrain?: () => void;
+};
+
+const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain }) => {
   const { steps: studySteps } = useTimeStudy();
   const [furniture, setFurniture] = useState("Lack_Side_Table");
   const [stored, setStored] = useState<TrainedModel[]>([]);
@@ -130,7 +142,24 @@ const VisionTestPanel: React.FC = () => {
       }
     }
   };
-  useEffect(() => { void chooseSource("demo"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!selection) void chooseSource("demo"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const hadSelection = useRef(false);
+  // Video de la biblioteca: se abre como «Subir video», sin anotación de referencia.
+  useEffect(() => {
+    if (!selection) {
+      if (hadSelection.current) { hadSelection.current = false; void chooseSource("demo"); }
+      return;
+    }
+    hadSelection.current = true;
+    stopCamera(); resetAnalysis(); setTruth(null); setClip(null);
+    setSource("file"); setVideoUrl(selection.url); setVideoName(selection.name);
+  }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Avance del video de la biblioteca (solo si sigue siendo el que está abierto).
+  const libId = source === "file" && selection && videoUrl === selection.url ? selection.id : null;
+  useEffect(() => { if (libId && phase === "ready") onProgress?.(libId, "analizado"); }, [libId, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (libId && result) onProgress?.(libId, "reconocido"); }, [libId, result]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startRec = () => {
     if (!streamRef.current) return;
@@ -283,23 +312,10 @@ const VisionTestPanel: React.FC = () => {
             </span>
           )}
         </div>
-        {!options.some((o) => o.kind === "trained") && FURNITURE.find((f) => f.id === furniture)?.disponible && (
-          <div className="rounded-lg border border-white/10 p-3 space-y-2">
-            <p className="text-xs font-semibold">Entrenarlo gratis (GPU de Kaggle o Colab, no tu equipo)</p>
-            <ol className="text-[11px] text-muted-foreground list-decimal pl-4 space-y-0.5">
-              <li>Crea un token de Hugging Face con permiso de escritura. Ahí se guarda todo, en un dataset privado tuyo.</li>
-              <li>Abre el notebook y guarda el token como secreto <code>HF_TOKEN</code>. En Kaggle: <em>Add-ons → Secrets</em>, GPU T4 e Internet activos.</li>
-              <li>Deja <code>RUN = '{runFor(furniture)}'</code> y dale <em>Run all</em>. Si la sesión se corta, <em>Run all</em> otra vez: retoma donde quedó.</li>
-              <li>Al final descarga <code>kronos_modelo_hands_dino_mstcn_mt.json</code> y cárgalo aquí arriba.</li>
-            </ol>
-            <div className="flex flex-wrap gap-2">
-              {([[TRAIN_LINKS.hfToken, "1 · Token de Hugging Face"], [TRAIN_LINKS.kaggle, "2 · Abrir en Kaggle"], [TRAIN_LINKS.colab, "o en Colab"]] as const).map(([href, label]) => (
-                <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="btn-secondary-glass text-xs flex items-center gap-1">
-                  <ExternalLink className="w-3.5 h-3.5" /> {label}
-                </a>
-              ))}
-            </div>
-          </div>
+        {!options.some((o) => o.kind === "trained") && onGoTrain && (
+          <button onClick={onGoTrain} className="text-[11px] text-primary hover:underline">
+            ¿Quieres un modelo entrenado para este proceso? Mira cómo entrenarlo →
+          </button>
         )}
       </Step>
 
