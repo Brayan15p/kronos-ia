@@ -3,6 +3,7 @@
 // (IndexedDB) y nunca se suben a un servidor: son del puesto de trabajo del usuario.
 import type { Sample } from "@/lib/browserOps/operationMemory";
 import type { Recognition, Teaching } from "@/lib/visionAuto";
+import type { OwnModel } from "@/lib/visionTrainer";
 
 export type VideoStatus = "nuevo" | "analizado" | "reconocido";
 
@@ -78,7 +79,7 @@ export function nextStep(videos: Pick<LabVideo, "status" | "recognition">[], tau
   const doubtful = videos.filter((v) => v.recognition?.segments.some((s) => s.needsReview)).length;
   if (doubtful) return { tab: "revisar", text: `Revisa ${doubtful} video(s) con tramos dudosos: un clic por tramo.` };
   if (videos.some((v) => v.status !== "reconocido")) return { tab: "videos", text: "Kronos está analizando tus videos; aparecerán en «Revisar» al terminar." };
-  return { tab: "modelo", text: "Todo revisado. Sube más videos para afinar, o entrena un modelo propio." };
+  return { tab: "modelo", text: "Todo revisado: entrena tu modelo propio en «Modelo» (segundos, en tu navegador)." };
 }
 
 // ── Almacenamiento (base propia: no toca la de los modelos entrenados) ──
@@ -132,3 +133,30 @@ export const putFeatures = (f: VideoFeatures) => tx(FEATURES, "readwrite", (s) =
 
 export const getTeaching = () => tx<Teaching | undefined>(META, "readonly", (s) => s.get("enseñanza") as IDBRequest<Teaching | undefined>);
 export const putTeaching = (t: Teaching) => tx(META, "readwrite", (s) => s.put(t, "enseñanza"));
+
+/** Versiones del modelo propio entrenado en el navegador, y cuál está activa. */
+export async function listOwnModels(): Promise<OwnModel[]> {
+  const all = await tx<OwnModel[] | undefined>(META, "readonly", (s) => s.get("modelos") as IDBRequest<OwnModel[] | undefined>);
+  return (all ?? []).sort((a, b) => b.version - a.version);
+}
+export async function addOwnModel(m: OwnModel) {
+  const all = await listOwnModels();
+  await tx(META, "readwrite", (s) => s.put([m, ...all.filter((x) => x.version !== m.version)], "modelos"));
+}
+export const getActiveVersion = () => tx<number | undefined>(META, "readonly", (s) => s.get("modelo-activo") as IDBRequest<number | undefined>);
+export const setActiveVersion = (v: number) => tx(META, "readwrite", (s) => s.put(v, "modelo-activo"));
+
+/** El modelo activo, solo si fue entrenado con los mismos pasos que se enseñaron ahora. */
+export async function getActiveModel(stepNames: string[]): Promise<OwnModel | null> {
+  const [v, all] = await Promise.all([getActiveVersion(), listOwnModels()]);
+  const m = all.find((x) => x.version === v);
+  return m && m.stepNames.join("\u0000") === stepNames.join("\u0000") ? m : null;
+}
+
+/** Videos aptos para entrenar: con operaciones de los pasos enseñados y TODO confirmado (nada dudoso entra). */
+export function trainable(videos: LabVideo[], teaching: Teaching | null): LabVideo[] {
+  if (!teaching) return [];
+  const key = teaching.stepNames.join("\u0000");
+  return videos.filter((v) => v.recognition && v.recognition.stepNames.join("\u0000") === key
+    && v.recognition.segments.length > 0 && v.recognition.segments.every((s) => !s.needsReview));
+}
