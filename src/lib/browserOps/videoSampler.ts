@@ -17,6 +17,18 @@ const MAX_FRAME_WIDTH = 640;
 
 export interface SampleProgress { done: number; total: number; msPerFrame: number }
 
+/** Cuadro recién analizado, para mostrar en vivo qué está mirando el modelo. */
+export interface SampleFrame {
+  t: number;
+  /** Cuadro reducido (máx. 640 px de ancho). Se reutiliza: cópialo en el mismo instante si lo necesitas. */
+  frame: HTMLCanvasElement;
+  /** Zona recortada que recibe el modelo, en píxeles del cuadro. */
+  box: { x: number; y: number; size: number };
+  /** Puntos de manos (o codos y muñecas) normalizados 0–1. */
+  points: NormPoint[][];
+  hands: boolean;
+}
+
 export interface SampleOptions {
   fps?: number;
   /** "hands": manos de MediaPipe (modo por referencia). "arms": codos y muñecas, como el entrenamiento. */
@@ -27,6 +39,8 @@ export interface SampleOptions {
   direct?: boolean;
   signal?: AbortSignal;
   onProgress?: (p: SampleProgress) => void;
+  /** Se llama con cada cuadro analizado (vista en vivo). Debe ser rápido: corre dentro del bucle. */
+  onFrame?: (f: SampleFrame) => void;
 }
 
 type HandDetector = { detectForVideo(frame: HTMLCanvasElement, ts: number): { landmarks: NormPoint[][] }; close(): void };
@@ -98,7 +112,7 @@ async function openVideo(url: string): Promise<HTMLVideoElement> {
 
 /** Muestrea el video a `fps` cuadros por segundo y devuelve un vector por instante. */
 export async function sampleVideo(url: string, embedder: Embedder, opts: SampleOptions = {}): Promise<Sample[]> {
-  const { fps = 2, signal, onProgress, crop: cropMode = "hands", direct = false } = opts;
+  const { fps = 2, signal, onProgress, onFrame, crop: cropMode = "hands", direct = false } = opts;
   const boxOpts = { pad: opts.pad ?? (cropMode === "arms" ? 0.6 : 0.35), minSide: opts.minSide ?? (cropMode === "arms" ? 0.25 : 0.2) };
   const video = await openVideo(url);
   const detector = await createHandDetector(cropMode);
@@ -130,7 +144,9 @@ export async function sampleVideo(url: string, embedder: Embedder, opts: SampleO
       const box = lastBox ?? centerBox(w, h);
       cctx.drawImage(frame, box.x, box.y, box.size, box.size, 0, 0, CROP_SIZE, CROP_SIZE);
       const vec = await embedder.embed(cctx.getImageData(0, 0, CROP_SIZE, CROP_SIZE), { direct });
-      samples.push({ t, vec, hands: hands.some((h) => h.length > 0) });
+      const sawHands = hands.some((h) => h.length > 0);
+      samples.push({ t, vec, hands: sawHands });
+      onFrame?.({ t, frame, box, points: hands, hands: sawHands });
       onProgress?.({ done: i + 1, total, msPerFrame: (performance.now() - started) / (i + 1) });
     }
     return samples;
