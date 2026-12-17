@@ -128,7 +128,7 @@ const ReviewBoard: React.FC<Props> = ({ videos, teaching, onSave, onOpen }) => {
       {recognized.length ? (
         <div className="space-y-3">{recognized.map((v) => <VideoReview key={v.id} v={v} onSave={onSave} onOpen={onOpen} />)}</div>
       ) : (
-        <p className="text-xs text-muted-foreground">Aún no hay videos reconocidos: sube videos en «Videos» y aparecerán aquí al terminar de analizarse.</p>
+        <p className="text-xs text-muted-foreground">Aún no hay videos reconocidos: sube videos en «Subir videos» y aparecerán aquí al terminar de analizarse.</p>
       )}
     </section>
   );

@@ -75,11 +75,11 @@ export function summarize(videos: Pick<LabVideo, "status" | "duration">[]) {
 /** Qué le toca hacer al usuario ahora: el laboratorio siempre sugiere un único siguiente paso. */
 export function nextStep(videos: Pick<LabVideo, "status" | "recognition">[], taught = false): { tab: "videos" | "revisar" | "modelo"; text: string } {
   if (!videos.length) return { tab: "videos", text: "Sube el video de tu proceso (o prueba con el video de ejemplo)." };
-  if (!taught) return { tab: "revisar", text: "Enseña los pasos una sola vez en «Revisar»: marca un ciclo y Kronos reconoce el resto solo." };
+  if (!taught) return { tab: "revisar", text: "Enseña los pasos una sola vez en «Enseñar y revisar»: marca un ciclo y Kronos reconoce el resto solo." };
   const doubtful = videos.filter((v) => v.recognition?.segments.some((s) => s.needsReview)).length;
   if (doubtful) return { tab: "revisar", text: `Revisa ${doubtful} video(s) con tramos dudosos: un clic por tramo.` };
-  if (videos.some((v) => v.status !== "reconocido")) return { tab: "videos", text: "Kronos está analizando tus videos; aparecerán en «Revisar» al terminar." };
-  return { tab: "modelo", text: "Todo revisado: entrena tu modelo propio en «Modelo» (segundos, en tu navegador)." };
+  if (videos.some((v) => v.status !== "reconocido")) return { tab: "videos", text: "Kronos está analizando tus videos; aparecerán en «Enseñar y revisar» al terminar." };
+  return { tab: "modelo", text: "Todo revisado: entrena tu modelo propio en «Entrenar» (segundos, en tu navegador)." };
 }
 
 // ── Almacenamiento (base propia: no toca la de los modelos entrenados) ──

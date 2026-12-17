@@ -4,13 +4,13 @@
 // videos se guardan en este equipo y no se suben a ningún servidor.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight, Award, BookOpen, CheckCircle2, Cpu, Database, ExternalLink, Film, FlaskConical, Layers,
+  ArrowRight, Award, BookOpen, Check, CheckCircle2, ChevronDown, Cpu, Database, ExternalLink, Film, GraduationCap, HelpCircle, Layers,
   ListChecks, Lock, Rocket, ScanEye, Sparkles, Trash2, Upload, Video,
 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, ErrorBar, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import {
-  STATUS_LABEL, advanceStatus, deleteVideo, getActiveVersion, getFeatures, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize,
+  STATUS_LABEL, advanceStatus, deleteVideo, getActiveVersion, getFeatures, formatBytes, formatDuration, listVideos, nextStep, putVideo, rejectReason, summarize, trainable,
   type LabVideo,
 } from "@/lib/visionLibrary";
 import { BASELINE, ENCODERS, FURNITURE, HEADS, TRAIN_LINKS } from "@/lib/visionTraining";
@@ -22,13 +22,16 @@ import TrainHere from "./TrainHere";
 import { useAutoProcessor } from "./useAutoProcessor";
 import type { Segment, TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { LabCard as Card } from "./LabCard";
+import WelcomeGuide from "./WelcomeGuide";
+import TrainingChecklist from "./TrainingChecklist";
+import { markWelcomeSeen, stepDone, welcomeSeen, type GuideInput } from "@/lib/visionGuide";
 
 type Tab = "videos" | "revisar" | "modelo" | "resultados";
 const TABS: { id: Tab; n: number; label: string; hint: string; icon: React.ElementType }[] = [
-  { id: "videos", n: 1, label: "Videos", hint: "Sube tu proceso", icon: Video },
-  { id: "revisar", n: 2, label: "Revisar", hint: "Kronos reconoce las operaciones", icon: ScanEye },
-  { id: "modelo", n: 3, label: "Modelo", hint: "Entrena uno propio", icon: Cpu },
-  { id: "resultados", n: 4, label: "Resultados", hint: "Qué tan bien funciona", icon: Award },
+  { id: "videos", n: 1, label: "Subir videos", hint: "Graba la operación y súbela", icon: Video },
+  { id: "revisar", n: 2, label: "Enseñar y revisar", hint: "Marca los pasos una vez y confirma", icon: GraduationCap },
+  { id: "modelo", n: 3, label: "Entrenar", hint: "Kronos aprende tu proceso", icon: Cpu },
+  { id: "resultados", n: 4, label: "Precisión", hint: "Qué tan bien acierta", icon: Award },
 ];
 
 const BEST_COMMERCIAL = BASELINE.find((b) => b.encoder === "hands_dino")!;
@@ -98,6 +101,15 @@ const VisionLab: React.FC = () => {
   const auto = useAutoProcessor(videos, refresh);
   const stats = summarize(videos);
   const next = nextStep(videos, !!auto.teaching);
+  const guide: GuideInput = {
+    videos: videos.length,
+    taught: !!auto.teaching,
+    doubtful: videos.filter((v) => v.recognition?.segments.some((s) => s.needsReview)).length,
+    ready: trainable(videos, auto.teaching).length,
+    ownActive,
+  };
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeSeen());
+  const closeWelcome = () => { markWelcomeSeen(true); setShowWelcome(false); };
 
   const addFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
@@ -159,45 +171,55 @@ const VisionLab: React.FC = () => {
 
   return (
     <div className="space-y-4 animate-fade-in">
+      {showWelcome && (
+        <WelcomeGuide
+          onStart={() => { closeWelcome(); setTab("videos"); fileRef.current?.click(); }}
+          onExample={() => { closeWelcome(); setSelection(null); setTab("revisar"); }}
+          onClose={closeWelcome}
+        />
+      )}
+
       {/* Cabecera: qué es, cómo va y qué sigue */}
+      {!showWelcome && (
       <section className="glass-card p-5 space-y-4 relative overflow-hidden">
         <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
         <div className="flex items-start gap-3 relative">
-          <div className="w-11 h-11 rounded-2xl flex items-center justify-center bg-primary/15 border border-primary/30 shrink-0">
-            <FlaskConical className="w-6 h-6 text-primary" />
-          </div>
           <div className="flex-1 min-w-0">
-            <h2 className="font-display font-bold text-foreground text-lg leading-tight">Laboratorio de Vision AI</h2>
+            <h2 className="font-display font-bold text-foreground text-lg leading-tight">Mide tus operaciones con video</h2>
             <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
-              Graba un proceso manual, súbelo y Kronos reconoce cada operación y su tiempo. Con más videos revisados, el modelo aprende tu proceso.
+              Sube un video de la operación, enseña los pasos una vez y Kronos mide el tiempo de cada paso en todos los ciclos.
             </p>
             <p className="text-[11px] text-emerald-400/90 mt-1.5 flex items-center gap-1"><Lock className="w-3 h-3" />Los videos se quedan en este equipo: no se suben a ningún servidor.</p>
           </div>
+          <button onClick={() => setShowWelcome(true)} className="btn-secondary-glass text-xs flex items-center gap-1 shrink-0"><HelpCircle className="w-3.5 h-3.5" /> ¿Cómo funciona?</button>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative">
-          <Kpi icon={Film} label="Videos en el laboratorio" value={String(stats.total)} detail={stats.total ? `${num(stats.minutos)} min de proceso` : "Aún no hay videos"} />
-          <Kpi icon={ListChecks} label="Con operaciones reconocidas" value={`${stats.reconocidos} / ${stats.total}`} detail={ownActive ? `Con tu modelo propio v${ownActive}` : trainedCount ? `${trainedCount} modelo(s) de Kaggle/Colab en este equipo` : "Modelo «por referencia» listo"} />
-          <Kpi icon={Award} accent label="Mejor modelo de uso comercial" value={`F1@50 ${num(BEST_COMMERCIAL.f1_50)}`}
-            detail={`Exactitud ${num(BEST_COMMERCIAL.exactitud)} % · piloto, 6 videos de prueba`} />
+          <Kpi icon={Film} label="Videos subidos" value={String(stats.total)} detail={stats.total ? `${num(stats.minutos)} min de operación` : "Aún no hay videos"} />
+          <Kpi icon={ListChecks} label="Videos con pasos medidos" value={`${stats.reconocidos} de ${stats.total}`} detail={guide.doubtful ? `${guide.doubtful} con tramos por confirmar` : stats.reconocidos ? "Todo confirmado" : "Enseña los pasos para empezar"} />
+          <Kpi icon={Cpu} accent label="Modelo que usa Kronos" value={ownActive ? `Tuyo · v${ownActive}` : "Referencia"}
+            detail={ownActive ? "Entrenado con tus videos" : trainedCount ? `${trainedCount} modelo(s) de Kaggle/Colab guardados` : "Aún no entrenas uno propio"} />
         </div>
         <div className="relative flex flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3 py-2">
           <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-xs text-foreground flex-1"><b>Siguiente paso:</b> {next.text}</p>
+          <p className="text-xs text-foreground flex-1"><b>Lo que sigue:</b> {next.text}</p>
           {tab !== next.tab && (
             <button onClick={() => setTab(next.tab)} className="btn-primary-glass text-xs flex items-center gap-1">Ir <ArrowRight className="w-3.5 h-3.5" /></button>
           )}
         </div>
       </section>
+      )}
 
       {/* Pasos del laboratorio */}
       <nav role="tablist" aria-label="Pasos del laboratorio" className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         {TABS.map((t) => {
           const on = tab === t.id;
+          const done = stepDone(t.id, guide);
           return (
             <button key={t.id} role="tab" aria-selected={on} aria-controls={`lab-${t.id}`} onClick={() => setTab(t.id)}
               className={`text-left rounded-xl border px-3 py-2.5 transition-colors ${on ? "border-primary bg-primary/10" : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05]"}`}>
               <span className="flex items-center gap-2">
-                <span className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center ${on ? "bg-primary text-primary-foreground" : "bg-white/10 text-muted-foreground"}`}>{t.n}</span>
+                <span className={`w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center ${on ? "bg-primary text-primary-foreground" : done ? "bg-emerald-500/20 text-emerald-400" : "bg-white/10 text-muted-foreground"}`}
+                  aria-label={done ? `Paso ${t.n} hecho` : `Paso ${t.n}`}>{done ? <Check className="w-3.5 h-3.5" /> : t.n}</span>
                 <t.icon className={`w-4 h-4 ${on ? "text-primary" : "text-muted-foreground"}`} />
                 <span className={`text-sm font-semibold ${on ? "text-foreground" : "text-muted-foreground"}`}>{t.label}</span>
               </span>
@@ -284,21 +306,22 @@ const VisionLab: React.FC = () => {
 
       {/* 3 · Modelo */}
       <div id="lab-modelo" role="tabpanel" hidden={tab !== "modelo"} className="space-y-4">
+        <TrainingChecklist guide={guide} onGo={setTab} />
         <TrainHere videos={videos} teaching={auto.teaching} onActivated={() => { void loadActive(); void auto.reRecognize(); }} />
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          <Card title="Por referencia" subtitle="Disponible ya · sin entrenar" icon={<Sparkles className="w-4 h-4 text-emerald-400" />}>
-            <p className="text-xs text-muted-foreground">
-              Marcas dónde empieza cada paso en <b>un</b> ciclo y Kronos reconoce los demás por parecido (DINOv2 en las manos). Sirve para cualquier tarea.
-            </p>
-            <button onClick={() => setTab(videos.length ? "videos" : "revisar")} className="btn-secondary-glass text-xs">Usarlo en «Revisar» →</button>
-          </Card>
-          <Card title="Entrenamiento pesado con GPU gratis" subtitle="Kaggle o Colab · modelos grandes con IKEA ASM" icon={<Rocket className="w-4 h-4 text-primary" />}>
+        <details className="glass-card group">
+          <summary className="cursor-pointer list-none p-4 flex items-center gap-2 text-sm font-semibold text-foreground">
+            <Rocket className="w-4 h-4 text-primary" /> Opciones avanzadas
+            <span className="text-[11px] font-normal text-muted-foreground">· GPU gratis en Kaggle/Colab, curvas de esas corridas y arquitectura</span>
+            <ChevronDown className="w-4 h-4 ml-auto text-muted-foreground transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="px-4 pb-4 space-y-4">
+          <Card title="Entrenamiento pesado con GPU gratis" subtitle="Kaggle o Colab · solo si quieres modelos grandes; no hace falta para empezar" icon={<Rocket className="w-4 h-4 text-primary" />}>
             <ol className="text-xs text-muted-foreground list-decimal pl-4 space-y-1">
               <li>Crea un token de Hugging Face con permiso de escritura (ahí se guarda todo, en privado).</li>
               <li>Abre el notebook, guarda el token como secreto <code>HF_TOKEN</code> y activa GPU T4 e Internet.</li>
               <li>Dale <em>Run all</em>. Si se corta, <em>Run all</em> otra vez: retoma donde quedó.</li>
-              <li>Descarga el modelo (<code>.json</code>) y cárgalo en «Revisar».</li>
+              <li>Descarga <code>kronos_vision_resultados.json</code> y cárgalo abajo para ver las curvas; el modelo (<code>.json</code>) se carga en «Enseñar y revisar».</li>
             </ol>
             <div className="flex flex-wrap gap-2">
               {([[TRAIN_LINKS.hfToken, "Token"], [TRAIN_LINKS.kaggle, "Kaggle"], [TRAIN_LINKS.colab, "Colab"]] as const).map(([href, label]) => (
@@ -306,35 +329,39 @@ const VisionLab: React.FC = () => {
               ))}
             </div>
           </Card>
-        </div>
 
-        <TrainingRunsCard />
+          <TrainingRunsCard />
 
-        <Card title="Arquitectura del modelo" subtitle="Cómo está hecho, para quien quiera el detalle" icon={<Layers className="w-4 h-4 text-primary" />}>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {([["1 · Encoder: ve el video (congelado)", ENCODERS, true], ["2 · Cabeza temporal: aprende las operaciones", HEADS, false]] as const).map(([title, rows, lic]) => (
-              <div key={title}>
-                <p className="text-xs font-semibold mb-1">{title}</p>
-                <table className="w-full text-xs">
-                  <tbody>
-                    {rows.map((m) => (
-                      <tr key={m.id} className="border-t border-white/[0.06]">
-                        <td className="py-1.5 font-medium">{m.nombre}</td>
-                        <td className="py-1.5 text-muted-foreground">{m.tipo}</td>
-                        {lic && <td className="py-1.5 text-right"><span className={m.comercial ? "text-emerald-400" : "text-amber-400"}>{m.licencia}</span></td>}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ))}
+          <Card title="Arquitectura del modelo" subtitle="Cómo está hecho, para quien quiera el detalle" icon={<Layers className="w-4 h-4 text-primary" />}>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {([["1 · Encoder: ve el video (congelado)", ENCODERS, true], ["2 · Cabeza temporal: aprende las operaciones", HEADS, false]] as const).map(([title, rows, lic]) => (
+                <div key={title}>
+                  <p className="text-xs font-semibold mb-1">{title}</p>
+                  <table className="w-full text-xs">
+                    <tbody>
+                      {rows.map((m) => (
+                        <tr key={m.id} className="border-t border-white/[0.06]">
+                          <td className="py-1.5 font-medium">{m.nombre}</td>
+                          <td className="py-1.5 text-muted-foreground">{m.tipo}</td>
+                          {lic && <td className="py-1.5 text-right"><span className={m.comercial ? "text-emerald-400" : "text-amber-400"}>{m.licencia}</span></td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">Adam, tasa inicial 0,001 que baja a la mitad cuando la validación se estanca; parada temprana con la validación.</p>
+          </Card>
           </div>
-          <p className="text-[11px] text-muted-foreground">Adam, tasa inicial 0,001 que baja a la mitad cuando la validación se estanca; parada temprana con la validación.</p>
-        </Card>
+        </details>
       </div>
 
       {/* 4 · Resultados */}
       <div id="lab-resultados" role="tabpanel" hidden={tab !== "resultados"} className="space-y-4">
+        <p className="text-xs text-muted-foreground glass-card px-4 py-3">
+          Qué tan bien acierta el modelo base de Kronos en un piloto con videos públicos de ensamble. La precisión de <b>tu</b> modelo aparece en «Entrenar», en el historial de versiones.
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Kpi icon={Award} accent label="Mejor de uso comercial" value={`F1@50 ${num(BEST_COMMERCIAL.f1_50)}`} detail={`±${num(BEST_COMMERCIAL.f1_50_sd ?? 0)} · ${BEST_COMMERCIAL.experimento}`} />
           <Kpi icon={CheckCircle2} label="Exactitud por cuadro" value={`${num(BEST_COMMERCIAL.exactitud)} %`} detail="Del tiempo, con la operación correcta" />
