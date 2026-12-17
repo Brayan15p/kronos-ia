@@ -11,6 +11,12 @@ from . import paths
 
 EXPERIMENTS = [(e, h) for e in ("r3d_18", "videomae", "dinov2", "hands_dino") for h in ("linear", "mstcn")]
 EXPERIMENTS += [("hands_dino", "mstcn_mt")]  # cadena recomendada: manos + MS-TCN++ multitarea (verbo/objeto)
+# Modo «mejorado» del notebook: solo se reportan si se ejecutaron (no ensucian la tabla con «no ejecutado»).
+OPTIONAL = [(e, "mstcn_mt") for e in ("hands_dino+pose", "hands_vjepa2", "hands_vjepa2+hands_dino+pose")]
+
+
+def experiments() -> list[tuple[str, str]]:
+    return EXPERIMENTS + [(e, h) for e, h in OPTIONAL if (paths.RUNS / f"{e}_{h}" / "results.json").exists()]
 WEB_FILE = "kronos_vision_resultados.json"  # se carga en Kronos → Vision AI → «Cargar resultados»
 KEYS = ["accuracy", "balanced_accuracy", "macro_f1_present_classes", "cohen_kappa",
         "f1@10", "f1@25", "f1@50", "segment_precision@50", "segment_recall@50", "edit",
@@ -45,7 +51,7 @@ def scorecard(row: dict) -> dict:
 def web_summary(rows: list[dict]) -> dict:
     """Todo lo que la pantalla de Vision AI muestra: métricas de test, metas y curvas por época."""
     exps = []
-    for enc, head in EXPERIMENTS:
+    for enc, head in experiments():
         f = paths.RUNS / f"{enc}_{head}" / "results.json"
         if not f.exists():
             exps.append({"id": f"{enc}+{head}", "encoder": enc, "head": head, "status": "no_ejecutado"})
@@ -73,7 +79,7 @@ def web_summary(rows: list[dict]) -> dict:
 
 def main():
     rows = []
-    for enc, head in EXPERIMENTS:
+    for enc, head in experiments():
         f = paths.RUNS / f"{enc}_{head}" / "results.json"
         if not f.exists():
             rows.append({"experiment": f"{enc}+{head}", "status": "NO EJECUTADO"})

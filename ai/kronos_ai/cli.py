@@ -110,9 +110,9 @@ def cmd_prepare(a):
 def cmd_extract(a):
     from .features import extract
     cfg = yaml.safe_load(open(a.config))["features"]
-    if a.encoder == "hands":  # produce "hands_dino" y "pose" en una sola pasada
+    if a.encoder in ("hands", "hands_vjepa2"):  # "hands_dino" y "pose" (+ "hands_vjepa2") en una sola pasada
         from .features import hands
-        hands.run(cfg, limit=a.limit)
+        hands.run(cfg, limit=a.limit, with_vjepa=a.encoder == "hands_vjepa2")
     else:
         extract.run(a.encoder, cfg, limit=a.limit)
 
