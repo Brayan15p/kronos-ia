@@ -4,11 +4,12 @@
 // dispositivo: el video no sale del navegador. No mide tiempos ni emociones ni postura.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, Square, Trash2, Upload, X, FlaskConical,
+  AlertTriangle, BarChart3, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, RotateCcw, Square, Trash2, Upload, X, FlaskConical,
 } from "lucide-react";
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Embedder, type EmbedderInfo } from "@/lib/browserOps/embedder";
-import { sampleVideo } from "@/lib/browserOps/videoSampler";
+import { sampleVideo, type SampleProgress } from "@/lib/browserOps/videoSampler";
+import { LiveAnalysis, PlaybackOverlay, StageBar, type LiveAnalysisHandle, type StageId } from "./AnalysisOverlay";
 import { recognize, NO_STEP, type Sample, type Segment, type TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInference";
 import {
@@ -87,13 +88,16 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
   const [marks, setMarks] = useState<(number | null)[]>([]);
   const [endMark, setEndMark] = useState<number | null>(null);
   const [samples, setSamples] = useState<Sample[]>([]);
-  const [phase, setPhase] = useState<"idle" | "model" | "sampling" | "ready">("idle");
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [phase, setPhase] = useState<"idle" | "model" | "sampling" | "recognize" | "ready">("idle");
+  const [progress, setProgress] = useState<SampleProgress>({ done: 0, total: 0, msPerFrame: 0 });
+  const [overlayOn, setOverlayOn] = useState(true);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const liveRef = useRef<LiveAnalysisHandle>(null);
   const [download, setDownload] = useState(0);
   const [info, setInfo] = useState<EmbedderInfo | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const camRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
@@ -209,12 +213,14 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
       setPhase("model");
       embedderRef.current ??= new Embedder((_, p) => setDownload(Math.round(p)));
       setInfo(await embedderRef.current.init());
+      setProgress({ done: 0, total: 0, msPerFrame: 0 }); liveRef.current?.reset();
       setPhase("sampling");
+      const onFrame = (f: Parameters<LiveAnalysisHandle["draw"]>[0]) => liveRef.current?.draw(f);
       const trained = model.kind === "trained" ? model.model : null;
       const s = await sampleVideo(videoUrl, embedderRef.current, trained
-        ? { fps: trained.features.fps, crop: "arms", pad: trained.features.pad, minSide: trained.features.min_side, direct: true, signal: abort.signal, onProgress: setProgress }
-        : { fps: REF_FPS, signal: abort.signal, onProgress: setProgress });
-      setSamples(s); setPhase("ready");
+        ? { fps: trained.features.fps, crop: "arms", pad: trained.features.pad, minSide: trained.features.min_side, direct: true, signal: abort.signal, onProgress: setProgress, onFrame }
+        : { fps: REF_FPS, signal: abort.signal, onProgress: setProgress, onFrame });
+      setSamples(s); setPhase(trained ? "recognize" : "ready");
       if (trained) {
         const duration = s.length ? s[s.length - 1].t + 1 / trained.features.fps : 0;
         const segs = await runTrainedModel(trained, s.map((x) => x.t), s.map((x) => x.vec), duration);
@@ -223,6 +229,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
           return { start: g.start, end: g.end, label: c.id === "NA" ? "NA" : c.es, es: c.es, confidence: g.confidence, needsReview: g.needsReview };
         });
         setResult({ spans, agreement: truth ? agreement(spans, truth.segments, duration) : undefined });
+        setPhase("ready");
       }
     } catch (e) {
       setPhase("idle");
@@ -269,7 +276,12 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
     samples.length ? samples[samples.length - 1].t + 0.25 : 0, truth?.segments.at(-1)?.end ?? 0, 1);
   const seek = (t: number) => { if (videoRef.current) videoRef.current.currentTime = t; };
   const order = result?.spans.filter((s) => s.label !== "NA" && s.end - s.start >= 1) ?? [];
-  const busy = phase === "model" || phase === "sampling";
+  const busy = phase === "model" || phase === "sampling" || phase === "recognize";
+  const stage: StageId | null = phase === "idle" ? null : result ? "ready" : phase === "ready" ? "recognize" : phase;
+  const stageDetail = phase === "model" ? (download ? `descargando ${download} %` : "solo la primera vez")
+    : phase === "ready" && !result && model.kind === "reference" ? "marca los pasos en el primer ensamble" : undefined;
+  const videoDuration = videoEl && Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
+  const playAll = () => { if (!videoEl) return; setOverlayOn(true); videoEl.currentTime = 0; void videoEl.play(); };
   const handsShare = samples.length ? samples.filter((s) => s.hands).length / samples.length : 0;
 
   return (
@@ -364,13 +376,25 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
         )}
         {videoUrl && (
           <div className="space-y-2">
-            <video ref={videoRef} src={videoUrl} controls playsInline className="w-full max-h-80 rounded bg-black" />
+            <div className={`relative ${phase === "sampling" ? "hidden" : ""}`}>
+              <video ref={(el) => { videoRef.current = el; setVideoEl(el); }} src={videoUrl} controls playsInline className="w-full max-h-80 rounded bg-black" />
+              {result && overlayOn && <PlaybackOverlay video={videoEl} spans={result.spans} total={total} colorOf={colorOf} />}
+            </div>
+            {phase === "sampling" && <LiveAnalysis ref={liveRef} done={progress.done} total={progress.total} msPerFrame={progress.msPerFrame} duration={videoDuration} />}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="text-muted-foreground">{videoName}</span>
               {clip && (
                 <button className="btn-secondary-glass text-xs flex items-center gap-1" onClick={() => {
                   const a = document.createElement("a"); a.href = videoUrl; a.download = `ensamble-${furniture}-${Date.now()}.webm`; a.click();
                 }}><Download className="w-3.5 h-3.5" /> Guardar clip</button>
+              )}
+              {result && (
+                <>
+                  <button className="btn-primary-glass text-xs flex items-center gap-1" onClick={playAll}><RotateCcw className="w-3.5 h-3.5" /> Ver análisis completo</button>
+                  <button aria-pressed={overlayOn} className="btn-secondary-glass text-xs flex items-center gap-1" onClick={() => setOverlayOn((v) => !v)}>
+                    <BarChart3 className="w-3.5 h-3.5" /> {overlayOn ? "Ocultar gráficas" : "Mostrar gráficas"}
+                  </button>
+                </>
               )}
               {source !== "demo" && (
                 <button className="btn-secondary-glass text-xs flex items-center gap-1" onClick={() => void chooseSource(source)}><X className="w-3.5 h-3.5" /> Cambiar video</button>
@@ -388,13 +412,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
           {busy && <button className="btn-secondary-glass text-xs" onClick={() => abortRef.current?.abort()}>Cancelar</button>}
           {info && <span className="text-[11px] text-muted-foreground flex items-center gap-1"><Cpu className="w-3.5 h-3.5" />{info.device === "webgpu" ? "GPU (WebGPU)" : "Procesador (WASM), más lento"}</span>}
         </div>
-        {phase === "model" && <p role="status" className="text-xs">Descargando el modelo de visión (solo la primera vez)… {download ? `${download} %` : ""}</p>}
-        {phase === "sampling" && (
-          <div role="status" className="text-xs">
-            Analizando {progress.done} de {progress.total} cuadros
-            <div className="h-1.5 bg-muted rounded mt-1"><div className="h-1.5 bg-primary rounded" style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} /></div>
-          </div>
-        )}
+        {stage && <div role="status"><StageBar stage={stage} detail={stageDetail} /></div>}
         {phase === "ready" && handsShare < 0.5 && (
           <p className="text-[11px] text-amber-500"><AlertTriangle className="inline w-3.5 h-3.5 mr-1" />
             {model.kind === "trained" ? "La persona" : "Las manos"} se ve{handsShare === 0 ? " en ningún cuadro" : "n en menos de la mitad del video"}: se usó el cuadro completo, menos preciso.
