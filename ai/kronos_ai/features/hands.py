@@ -87,12 +87,13 @@ def _cache_paths(video_sha: str, cfg: dict, out_dirs: dict, dino, vjepa=None) ->
     return {n: out_dirs[n] / f"{cache_key_raw(video_sha, n, rev[n], cfg)}.npz" for n in rev}
 
 
-def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino, vjepa=None, batch: int = 8) -> None:
+def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino, vjepa=None, batch: int = 8) -> float | None:
+    """→ fracción de cuadros con persona detectada (None si venía de la caché)."""
     cached = _cache_paths(video_sha, cfg, out_dirs, dino, vjepa)
     if all(p.exists() for p in cached.values()):  # ya calculado (p. ej. traído de Hugging Face)
         for n, p in cached.items():
             out_dirs[n + "_index"][video_sha] = str(p)
-        return
+        return None
     import cv2
     fps_target = cfg["num_frames"] / cfg["window_s"]
     det = _detector()
@@ -135,6 +136,7 @@ def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino, v
         np.savez_compressed(out, feats=F.astype(np.float16), centers_s=centers,
                             meta=json.dumps({**meta, "encoder": name}))
         out_dirs[name + "_index"][video_sha] = str(out)
+    return meta["detected_ratio"]
 
 
 def run(cfg: dict, limit: int | None = None, with_vjepa: bool = False) -> None:
@@ -149,9 +151,11 @@ def run(cfg: dict, limit: int | None = None, with_vjepa: bool = False) -> None:
         if limit and i >= limit:
             break
         t0 = time.time()
-        extract_video(Path(info["path"]), info["sha256"], cfg, dirs, dino, vjepa)
+        ratio = extract_video(Path(info["path"]), info["sha256"], cfg, dirs, dino, vjepa)
         for n in index:
             index[n][vid] = dirs[n + "_index"][info["sha256"]]
-        print(f"{'+'.join(names)} {vid}: {time.time() - t0:.0f} s", flush=True)
+        det = "" if ratio is None else f" · brazos detectados en {ratio:.0%} de los cuadros" + (
+            " (BAJO: el recorte cae al centro; acerca la cámara)" if ratio < 0.5 else "")
+        print(f"{'+'.join(names)} {vid}: {time.time() - t0:.0f} s{det}", flush=True)
     for n in index:
         (paths.FEATURES / n / "index.json").write_text(json.dumps(index[n], indent=2))
