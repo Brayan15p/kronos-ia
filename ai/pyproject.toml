@@ -22,7 +22,7 @@ dependencies = [
 inference = [
   "torch>=2.2",
   "torchvision>=0.17",
-  "transformers>=4.40",
+  "transformers>=4.53",  # 4.53: V-JEPA 2
   "huggingface_hub",
   "safetensors",
   "fastapi>=0.110",

@@ -30,6 +30,11 @@ ENCODERS = {
     "pose": {"dim": 81, "license": "BSD-3 (torchvision Keypoint R-CNN, pesos COCO)", "derived": True},
     "dinov2": {"dim": 768, "size": 224, "hf_id": "facebook/dinov2-small", "per_frame": True,
                "license": "Apache-2.0"},
+    # Encoder de VIDEO predictivo (V-JEPA 2, Meta, MIT: permite uso comercial). Entiende movimiento, no solo
+    # apariencia: lo que falta a DINOv2 para separar «tomar» de «soltar». Se aplica al clip del recorte de
+    # manos (16 cuadros, 224 px) → [media de tokens, 2.ª mitad − 1.ª mitad] → 2 × 1024 = 2048 dimensiones.
+    "vjepa2": {"dim": 1024, "size": 224, "hf_id": "facebook/vjepa2-vitl-fpc64-256", "license": "MIT"},
+    "hands_vjepa2": {"dim": 2048, "license": "MIT (V-JEPA 2) + BSD-3 (torchvision Keypoint R-CNN)", "derived": True},
 }
 
 
@@ -56,6 +61,13 @@ class Encoder:
             m = AutoModel.from_pretrained(self.spec["hf_id"], revision=self.revision)
             self.mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
             self.std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+        elif name == "vjepa2":
+            from huggingface_hub import model_info
+            from transformers import AutoModel
+            self.revision = model_info(self.spec["hf_id"]).sha
+            m = AutoModel.from_pretrained(self.spec["hf_id"], revision=self.revision, attn_implementation="sdpa")
+            self.mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 1, 3, 1, 1)  # ImageNet (procesador oficial)
+            self.std = torch.tensor([0.229, 0.224, 0.225]).view(1, 1, 3, 1, 1)
         else:
             from huggingface_hub import model_info
             from transformers import VideoMAEModel
@@ -71,6 +83,18 @@ class Encoder:
         """imgs: (B, H, W, 3) uint8 → (B, 384) token CLS (solo encoders por cuadro)."""
         x = (torch.from_numpy(imgs).float().div_(255).permute(0, 3, 1, 2) - self.mean) / self.std
         return self.model(pixel_values=x.to(self.device)).pooler_output.float().cpu().numpy()
+
+    @torch.inference_mode()
+    def clip_motion(self, clips: np.ndarray) -> np.ndarray:
+        """V-JEPA 2: clips (B, T, H, W, 3) uint8 → (B, 2·D) = [media de tokens, 2.ª mitad − 1.ª mitad en el tiempo].
+        Los tokens salen ordenados (tiempo/2, alto/16, ancho/16): la diferencia entre mitades resume el movimiento."""
+        x = (torch.from_numpy(clips).float().div_(255).permute(0, 1, 4, 2, 3) - self.mean) / self.std  # B,T,C,H,W
+        with torch.autocast(self.device, enabled=self.device == "cuda"):
+            h = self.model(pixel_values_videos=x.to(self.device), skip_predictor=True).last_hidden_state
+        h = h.float()
+        t = h.reshape(h.shape[0], clips.shape[1] // 2, -1, h.shape[-1]).mean(2)  # (B, T/2, D)
+        half = t.shape[1] // 2
+        return torch.cat([t.mean(1), t[:, half:].mean(1) - t[:, :half].mean(1)], 1).cpu().numpy()
 
     @torch.inference_mode()
     def __call__(self, clips: np.ndarray) -> np.ndarray:

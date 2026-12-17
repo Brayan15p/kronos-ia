@@ -14,6 +14,8 @@ Por cada cuadro (8 fps, por timestamp real):
 Encoders que produce:
 - "hands_dino": [media de CLS del recorte, último − primero] → 768 dims.
 - "pose":       [media de puntos, desviación, velocidad media absoluta] de 9 puntos × 3 → 81 dims.
+- "hands_vjepa2" (opcional, `extract --encoder hands_vjepa2`): V-JEPA 2 sobre el CLIP del mismo recorte → 2048 dims.
+  Reutiliza la detección: una sola pasada produce los tres.
 Ver docs/AI_MODELS_ROADMAP.md (inspirado en la visión foveada: gastar cómputo donde ocurre la operación).
 """
 from __future__ import annotations
@@ -77,14 +79,16 @@ def pose_features(P: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return U
 
 
-def _cache_paths(video_sha: str, cfg: dict, out_dirs: dict, dino) -> dict[str, Path]:
+def _cache_paths(video_sha: str, cfg: dict, out_dirs: dict, dino, vjepa=None) -> dict[str, Path]:
     from .extract import cache_key_raw
     rev = {"hands_dino": dino.revision, "pose": "tv-keypointrcnn-coco-v1"}
+    if vjepa is not None:
+        rev["hands_vjepa2"] = vjepa.revision
     return {n: out_dirs[n] / f"{cache_key_raw(video_sha, n, rev[n], cfg)}.npz" for n in rev}
 
 
-def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino) -> None:
-    cached = _cache_paths(video_sha, cfg, out_dirs, dino)
+def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino, vjepa=None, batch: int = 8) -> None:
+    cached = _cache_paths(video_sha, cfg, out_dirs, dino, vjepa)
     if all(p.exists() for p in cached.values()):  # ya calculado (p. ej. traído de Hugging Face)
         for n, p in cached.items():
             out_dirs[n + "_index"][video_sha] = str(p)
@@ -119,9 +123,13 @@ def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino) -
     U = pose_features(np.stack(poses), np.asarray(valid)).reshape(len(times), -1)
     vel = np.abs(np.diff(U, axis=0, prepend=U[:1]))
     f_pose = np.concatenate([U[idx].mean(1), U[idx].std(1), vel[idx].mean(1)], 1)
+    feats = {"hands_dino": f_hands, "pose": f_pose}
+    if vjepa is not None:
+        feats["hands_vjepa2"] = np.concatenate([vjepa.clip_motion(crops[idx[i:i + batch]])
+                                                for i in range(0, len(idx), batch)])
     meta = {"video_sha256": video_sha, "detected_ratio": float(np.mean(valid)),
             "pose_model": "torchvision KeypointRCNN_ResNet50_FPN_Weights.COCO_V1", **cfg}
-    for name, F in (("hands_dino", f_hands), ("pose", f_pose)):
+    for name, F in feats.items():
         out = cached[name]
         out.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(out, feats=F.astype(np.float16), centers_s=centers,
@@ -129,20 +137,21 @@ def extract_video(path: Path, video_sha: str, cfg: dict, out_dirs: dict, dino) -
         out_dirs[name + "_index"][video_sha] = str(out)
 
 
-def run(cfg: dict, limit: int | None = None) -> None:
+def run(cfg: dict, limit: int | None = None, with_vjepa: bool = False) -> None:
     from .extract import Encoder
     log = json.loads((paths.VIDEOS / "download_log.json").read_text())
     dino = Encoder("dinov2")
-    dirs = {"hands_dino": paths.FEATURES / "hands_dino", "pose": paths.FEATURES / "pose",
-            "hands_dino_index": {}, "pose_index": {}}
-    index = {"hands_dino": {}, "pose": {}}
+    vjepa = Encoder("vjepa2") if with_vjepa else None
+    names = ["hands_dino", "pose"] + (["hands_vjepa2"] if with_vjepa else [])
+    dirs = {**{n: paths.FEATURES / n for n in names}, **{n + "_index": {} for n in names}}
+    index = {n: {} for n in names}
     for i, (vid, info) in enumerate(sorted(log.items())):
         if limit and i >= limit:
             break
         t0 = time.time()
-        extract_video(Path(info["path"]), info["sha256"], cfg, dirs, dino)
+        extract_video(Path(info["path"]), info["sha256"], cfg, dirs, dino, vjepa)
         for n in index:
             index[n][vid] = dirs[n + "_index"][info["sha256"]]
-        print(f"hands+pose {vid}: {time.time() - t0:.0f} s", flush=True)
+        print(f"{'+'.join(names)} {vid}: {time.time() - t0:.0f} s", flush=True)
     for n in index:
         (paths.FEATURES / n / "index.json").write_text(json.dumps(index[n], indent=2))

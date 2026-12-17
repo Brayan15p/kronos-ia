@@ -62,6 +62,16 @@ Corridas:
 - `configs/todos_los_muebles_dev3.yaml`: los 4 muebles de IKEA ASM (mesa auxiliar, mesa de centro, mueble de TV y
   cajonera), con 20 de entrenamiento y 8 de test por mueble. IKEA ASM **no tiene sillas**.
 
+### Subir la precisión (`MODO = 'mejorado'`)
+Suma **V-JEPA 2** (Meta, MIT, uso comercial; `facebook/vjepa2-vitl-fpc64-256`) sobre el mismo recorte de manos:
+un encoder de *video* que capta el movimiento, lo que a DINOv2 (por cuadro) le falta para separar operaciones
+parecidas. Una sola pasada de detección produce `hands_dino`, `pose` y `hands_vjepa2`; luego se entrenan con la
+misma cabeza (MS-TCN++ multitarea) cuatro variantes y el paso 7 las ordena por F1@50 de test:
+`hands_dino` (actual), `hands_dino+pose`, `hands_vjepa2` y `hands_vjepa2+hands_dino+pose`.
+`python -m kronos_ai.cli extract --encoder hands_vjepa2` hace la extracción a mano. V-JEPA 2 ViT-L no corre en el
+navegador: si gana, se sirve desde una API (p. ej. Modal) o se destila a la cabeza que sí corre allí.
+La palanca más grande sigue siendo **más video**: `piloto` usa 14 videos de entrenamiento; `lack_side_table_dev3_completo`, ~65.
+
 ### Ver el entrenamiento en vivo
 - **En el notebook:** cada paso muestra su salida mientras corre; el entrenamiento escribe una línea por época
   (pérdida, exactitud y F1@50 de validación, tiempo restante). Al final, el paso 7 dibuja las curvas y explica los números.
