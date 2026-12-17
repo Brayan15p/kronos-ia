@@ -31,7 +31,7 @@ inference = [
   "python-multipart",
 ]
 # Entrenamiento y evaluación
-train = ["kronos-ai[inference]", "tensorboard", "matplotlib", "onnx"]
+train = ["kronos-ai[inference]", "tensorboard", "matplotlib", "onnx", "wandb"]  # wandb: curvas en vivo, opcional (WANDB_API_KEY)
 dev = ["pytest", "httpx"]
 
 [tool.setuptools.packages.find]

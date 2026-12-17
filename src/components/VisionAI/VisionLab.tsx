@@ -177,8 +177,8 @@ const VisionLab: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative">
           <Kpi icon={Film} label="Videos en el laboratorio" value={String(stats.total)} detail={stats.total ? `${num(stats.minutos)} min de proceso` : "Aún no hay videos"} />
           <Kpi icon={ListChecks} label="Con operaciones reconocidas" value={`${stats.reconocidos} / ${stats.total}`} detail={ownActive ? `Con tu modelo propio v${ownActive}` : trainedCount ? `${trainedCount} modelo(s) de Kaggle/Colab en este equipo` : "Modelo «por referencia» listo"} />
-          <Kpi icon={Award} accent label="Mejor modelo de uso comercial" value={`F1@50 ${num(BEST_COMMERCIAL.f1_50)}`}
-            detail={`Exactitud ${num(BEST_COMMERCIAL.exactitud)} % · piloto, 6 videos de prueba`} />
+          <Kpi icon={Award} accent label="Operaciones que el mejor modelo detecta enteras" value={`${Math.round(BEST_COMMERCIAL.f1_50)} de cada 100`}
+            detail={`F1@50 ${num(BEST_COMMERCIAL.f1_50)} · exactitud ${num(BEST_COMMERCIAL.exactitud)} % · 6 videos de prueba`} />
         </div>
         <div className="relative flex flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-primary/[0.06] px-3 py-2">
           <Sparkles className="w-4 h-4 text-primary shrink-0" />
@@ -298,10 +298,11 @@ const VisionLab: React.FC = () => {
               <li>Crea un token de Hugging Face con permiso de escritura (ahí se guarda todo, en privado).</li>
               <li>Abre el notebook, guarda el token como secreto <code>HF_TOKEN</code> y activa GPU T4 e Internet.</li>
               <li>Dale <em>Run all</em>. Si se corta, <em>Run all</em> otra vez: retoma donde quedó.</li>
-              <li>Descarga el modelo (<code>.json</code>) y cárgalo en «Revisar».</li>
+              <li>Míralo en vivo: una línea por época en el notebook o, con la clave opcional <code>WANDB_API_KEY</code>, gráficas en el celular.</li>
+              <li>Al terminar, el notebook dibuja las curvas y explica los números. Descarga el modelo (<code>.json</code>) y cárgalo en «Revisar».</li>
             </ol>
             <div className="flex flex-wrap gap-2">
-              {([[TRAIN_LINKS.hfToken, "Token"], [TRAIN_LINKS.kaggle, "Kaggle"], [TRAIN_LINKS.colab, "Colab"]] as const).map(([href, label]) => (
+              {([[TRAIN_LINKS.hfToken, "Token"], [TRAIN_LINKS.kaggle, "Kaggle"], [TRAIN_LINKS.colab, "Colab"], [TRAIN_LINKS.wandbKey, "Clave W&B (opcional)"], [TRAIN_LINKS.wandbLive, "Ver en vivo"]] as const).map(([href, label]) => (
                 <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="btn-secondary-glass text-xs flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" /> {label}</a>
               ))}
             </div>

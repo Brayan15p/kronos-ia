@@ -2,7 +2,7 @@
 """Entrenamiento sobre embeddings congelados: cabeza lineal por ventana y MS-TCN++.
 
 Reproducible (semilla), pesos de clase para el desbalance, validación separada, early stopping por
-F1@25 de validación, checkpoints reanudables, TensorBoard y métricas por época.
+F1@25 de validación, checkpoints reanudables, TensorBoard, Weights & Biases opcional (ver live.py) y métricas por época.
 Por época se registra: tasa de aprendizaje, pérdida (error) de entrenamiento y de validación,
 exactitud de entrenamiento y validación, F1@25, F1@50 y Edit de validación. La tasa de aprendizaje
 baja a la mitad cuando la validación deja de mejorar (ReduceLROnPlateau, configurable). El test oficial se
@@ -24,6 +24,7 @@ from ..evaluation import metrics
 from ..features.extract import dim as enc_dim
 from ..models.heads import build, segmentation_loss
 from .data import load_sequences
+from .live import Live
 
 
 def seed_all(s: int):
@@ -116,6 +117,9 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         if sched is not None and "sched" in st:
             sched.load_state_dict(st["sched"])
     epochs = 300 if smoke else tc["epochs"]
+    live = Live(tag + ("_smoke" if smoke else ""), {"encoder": encoder, "head": kind, "multitask": multitask, **tc,
+                                                     "furniture": cfg["dataset"]["furniture"]},
+                epochs, start_epoch=start, enabled=not smoke)
     t0 = time.time()
     for ep in range(start, epochs):
         model.train()
@@ -152,9 +156,8 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
         torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep, "best": best,
                     "bad": bad, "history": history,
                     "sched": sched.state_dict() if sched is not None else None}, ck)
-        if ep % 10 == 0:
-            print(f"[{encoder}/{kind}] ep {ep} loss {history[-1]['loss']:.3f} val acc "
-                  f"{vm['accuracy']:.3f} F1@25 {vm['f1@25']:.1f}", flush=True)
+        if not smoke or ep % 50 == 0:
+            live.epoch(ep, history[-1])
         if bad >= (10_000 if smoke else tc["patience"]):
             break
     train_s = time.time() - t0
@@ -203,5 +206,9 @@ def run(encoder: str, kind: str, cfg: dict, smoke: bool = False, multitask: bool
             "test_metrics": {k: res["test"][k] for k in ("accuracy", "f1@10", "f1@25", "f1@50", "edit")}},
             indent=2, ensure_ascii=False))
     (run_dir / "results.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
+    if "test" in res:
+        live.finish({f"test_{k}": res["test"][k] for k in ("accuracy", "f1@10", "f1@25", "f1@50", "edit")})
+    else:
+        live.finish()
     print(json.dumps({k: res[k] for k in res if k not in ("history",)}, default=str)[:1500])
     return res
