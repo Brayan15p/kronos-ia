@@ -120,9 +120,9 @@ const TrainHere: React.FC<Props> = ({ videos, teaching, onActivated }) => {
       </div>
 
       {!teaching ? (
-        <p className="text-xs text-muted-foreground">Primero enseña los pasos en «Revisar».</p>
+        <p className="text-xs text-muted-foreground">Primero enseña los pasos en «Enseñar y revisar».</p>
       ) : ready.length < MIN_VIDEOS ? (
-        <p className="text-xs text-muted-foreground">Necesitas al menos {MIN_VIDEOS} videos con todo confirmado (uno para entrenar y otro para validar). Revisa los tramos dudosos en «Revisar».</p>
+        <p className="text-xs text-muted-foreground">Necesitas al menos {MIN_VIDEOS} videos con todo confirmado (uno para entrenar y otro para validar). Revisa los tramos dudosos en «Enseñar y revisar».</p>
       ) : (
         <button onClick={() => void run()} disabled={running} className="btn-primary-glass text-sm flex items-center gap-2">
           {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}

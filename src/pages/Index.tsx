@@ -47,12 +47,12 @@ type TabId = "timer" | "manual" | "steps" | "cost" | "montecarlo" | "dashboard" 
 
 // Navegación por tarea: medir → analizar → mejorar → reportar, con SST como vertical propia.
 const TABS: { id: TabId; label: string; icon: React.ElementType; category: string }[] = [
-  { id: "vision-ai", label: "Vision AI", icon: ScanEye, category: "Medir" },
+  { id: "vision-ai", label: "Medir con video", icon: ScanEye, category: "Medir" },
   { id: "timer", label: "Cronómetro", icon: Timer, category: "Medir" },
   { id: "manual", label: "Entrada Manual", icon: PenLine, category: "Medir" },
   { id: "quality", label: "Calidad", icon: ClipboardCheck, category: "Medir" },
   { id: "defects", label: "Defectos", icon: AlertTriangle, category: "Medir" },
-  { id: "steps", label: "Config. Pasos", icon: Settings2, category: "Medir" },
+  { id: "steps", label: "Pasos de la operación", icon: Settings2, category: "Medir" },
   { id: "kpi-center", label: "KPI Center", icon: BarChart3, category: "Analizar" },
   { id: "montecarlo", label: "Monte Carlo", icon: Dice5, category: "Analizar" },
   { id: "cost", label: "Fuga de Dinero", icon: DollarSign, category: "Analizar" },
@@ -77,6 +77,18 @@ const TABS: { id: TabId; label: string; icon: React.ElementType; category: strin
 ];
 
 const isTabId = (v: string): v is TabId => TABS.some((t) => t.id === v);
+
+/** Una frase por módulo principal: qué hace, para quien llega por primera vez. */
+const TAB_HINT: Partial<Record<TabId, string>> = {
+  "vision-ai": "Tiempo de cada paso de una operación manual, a partir de un video",
+  steps: "Nombre y tiempo estándar de cada paso de la operación",
+  sop: "Hoja de trabajo estándar con los pasos y sus tiempos",
+  report: "Informe en PDF del estudio para compartir",
+  cloud: "Guarda y comparte estudios con tu equipo",
+};
+
+/** Acciones del estudio de tiempos (operarios, respaldo): no aplican al laboratorio de video. */
+const STUDY_TABS_WITHOUT_ACTIONS: TabId[] = ["vision-ai"];
 
 /** La pestaña activa vive en la URL (#montecarlo): se puede compartir y el botón atrás funciona. */
 function useTabFromHash(): [TabId, (t: TabId) => void] {
@@ -190,7 +202,7 @@ const AppContent: React.FC = () => {
             {sidebarOpen && (
               <div className="min-w-0">
                 <h1 className="text-base font-bold font-display text-gradient-hero tracking-tight">KRONOS.AI</h1>
-                <p className="text-[10px] text-muted-foreground truncate">Industrial Intelligence</p>
+                <p className="text-[10px] text-muted-foreground truncate">Tiempos y métodos con video</p>
               </div>
             )}
           </div>
@@ -224,7 +236,7 @@ const AppContent: React.FC = () => {
         </nav>
 
         <div className="p-3 border-t border-border/30">
-          {sidebarOpen && (
+          {sidebarOpen && advanced && (
             <div className="glass-card px-3 py-2 mb-2">
               <div className="flex items-center gap-2">
                 <div className="pulse-dot" />
@@ -258,9 +270,10 @@ const AppContent: React.FC = () => {
               {TABS.find((t) => t.id === activeTab)?.label}
             </h2>
             <p className="text-xs text-muted-foreground">
-              {operators.length} operarios · {cycles.length} ciclos registrados
+              {TAB_HINT[activeTab] ?? `${operators.length} operarios · ${cycles.length} ciclos registrados`}
             </p>
           </div>
+          {!STUDY_TABS_WITHOUT_ACTIONS.includes(activeTab) && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setShowAddOp(true)}
@@ -286,6 +299,7 @@ const AppContent: React.FC = () => {
               <Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Limpiar</span>
             </button>
           </div>
+          )}
         </header>
 
         {showAddOp && (
