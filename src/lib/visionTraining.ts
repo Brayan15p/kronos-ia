@@ -32,6 +32,9 @@ export const TRAIN_LINKS = {
   kaggle: `https://www.kaggle.com/kernels/welcome?src=https://github.com/${NOTEBOOKS}/kaggle_training.ipynb`,
   colab: `https://colab.research.google.com/github/${NOTEBOOKS}/colab_training.ipynb`,
   hfToken: "https://huggingface.co/settings/tokens/new?tokenType=write&description=Kronos%20IA%20(Kaggle%2FColab)",
+  /** Clave opcional de Weights & Biases (secreto WANDB_API_KEY) para ver las curvas en vivo desde el celular. */
+  wandbKey: "https://wandb.ai/authorize",
+  wandbLive: "https://wandb.ai/home",
 };
 
 /** Corrida del notebook que entrena el mueble (la mesa auxiliar tiene la suya; el resto va en la de los 4). */

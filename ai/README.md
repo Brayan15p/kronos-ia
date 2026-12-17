@@ -62,6 +62,15 @@ Corridas:
 - `configs/todos_los_muebles_dev3.yaml`: los 4 muebles de IKEA ASM (mesa auxiliar, mesa de centro, mueble de TV y
   cajonera), con 20 de entrenamiento y 8 de test por mueble. IKEA ASM **no tiene sillas**.
 
+### Ver el entrenamiento en vivo
+- **En el notebook:** cada paso muestra su salida mientras corre; el entrenamiento escribe una línea por época
+  (pérdida, exactitud y F1@50 de validación, tiempo restante). Al final, el paso 7 dibuja las curvas y explica los números.
+- **Desde el celular (opcional):** crea una cuenta gratis en Weights & Biases, copia tu clave en
+  <https://wandb.ai/authorize> y guárdala como secreto `WANDB_API_KEY` junto a `HF_TOKEN`. El notebook imprime el
+  enlace (proyecto `kronos-vision`). Si la sesión se corta y retomas, la gráfica sigue en la misma página.
+- **Colab:** sin W&B, el paso 1b abre TensorBoard dentro del notebook.
+- **Kaggle en segundo plano:** *Save Version → Save & Run All* corre hasta 12 h sin la pestaña abierta.
+
 Por época se registran la tasa de aprendizaje (ReduceLROnPlateau), el error de entrenamiento y de validación, la
 exactitud y F1/Edit de validación. `python -m kronos_ai.report` deja `runs/kronos_vision_resultados.json`, que
 se carga en Kronos → Vision AI → «Cargar resultados».

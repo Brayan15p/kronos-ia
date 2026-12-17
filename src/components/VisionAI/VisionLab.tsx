@@ -321,10 +321,11 @@ const VisionLab: React.FC = () => {
               <li>Crea un token de Hugging Face con permiso de escritura (ahí se guarda todo, en privado).</li>
               <li>Abre el notebook, guarda el token como secreto <code>HF_TOKEN</code> y activa GPU T4 e Internet.</li>
               <li>Dale <em>Run all</em>. Si se corta, <em>Run all</em> otra vez: retoma donde quedó.</li>
-              <li>Descarga <code>kronos_vision_resultados.json</code> y cárgalo abajo para ver las curvas; el modelo (<code>.json</code>) se carga en «Enseñar y revisar».</li>
+              <li>Míralo en vivo: una línea por época en el notebook o, con la clave opcional <code>WANDB_API_KEY</code>, gráficas en el celular.</li>
+              <li>Al terminar, el notebook dibuja las curvas y explica los números. Descarga <code>kronos_vision_resultados.json</code> y cárgalo abajo para verlas aquí; el modelo (<code>.json</code>) se carga en «Enseñar y revisar».</li>
             </ol>
             <div className="flex flex-wrap gap-2">
-              {([[TRAIN_LINKS.hfToken, "Token"], [TRAIN_LINKS.kaggle, "Kaggle"], [TRAIN_LINKS.colab, "Colab"]] as const).map(([href, label]) => (
+              {([[TRAIN_LINKS.hfToken, "Token"], [TRAIN_LINKS.kaggle, "Kaggle"], [TRAIN_LINKS.colab, "Colab"], [TRAIN_LINKS.wandbKey, "Clave W&B (opcional)"], [TRAIN_LINKS.wandbLive, "Ver en vivo"]] as const).map(([href, label]) => (
                 <a key={href} href={href} target="_blank" rel="noopener noreferrer" className="btn-secondary-glass text-xs flex items-center gap-1"><ExternalLink className="w-3.5 h-3.5" /> {label}</a>
               ))}
             </div>
@@ -363,7 +364,7 @@ const VisionLab: React.FC = () => {
           Qué tan bien acierta el modelo base de Kronos en un piloto con videos públicos de ensamble. La precisión de <b>tu</b> modelo aparece en «Entrenar», en el historial de versiones.
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Kpi icon={Award} accent label="Mejor de uso comercial" value={`F1@50 ${num(BEST_COMMERCIAL.f1_50)}`} detail={`±${num(BEST_COMMERCIAL.f1_50_sd ?? 0)} · ${BEST_COMMERCIAL.experimento}`} />
+          <Kpi icon={Award} accent label="Operaciones que el mejor modelo detecta enteras" value={`${Math.round(BEST_COMMERCIAL.f1_50)} de cada 100`} detail={`F1@50 ${num(BEST_COMMERCIAL.f1_50)} ±${num(BEST_COMMERCIAL.f1_50_sd ?? 0)} · ${BEST_COMMERCIAL.experimento}`} />
           <Kpi icon={CheckCircle2} label="Exactitud por cuadro" value={`${num(BEST_COMMERCIAL.exactitud)} %`} detail="Del tiempo, con la operación correcta" />
           <Kpi icon={BookOpen} label="Mejor de investigación" value={`F1@50 ${num(BEST_OVERALL.f1_50)}`} detail={`${BEST_OVERALL.experimento} · licencia no comercial`} />
         </div>
