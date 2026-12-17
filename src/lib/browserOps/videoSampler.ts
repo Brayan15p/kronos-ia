@@ -145,7 +145,13 @@ export async function sampleVideo(url: string, embedder: Embedder, opts: SampleO
       cctx.drawImage(frame, box.x, box.y, box.size, box.size, 0, 0, CROP_SIZE, CROP_SIZE);
       const vec = await embedder.embed(cctx.getImageData(0, 0, CROP_SIZE, CROP_SIZE), { direct });
       const sawHands = hands.some((h) => h.length > 0);
-      samples.push({ t, vec, hands: sawHands });
+      // Puntos con 3 decimales: suficiente para dibujar y la biblioteca guarda menos.
+      const r3 = (v: number) => Math.round(v * 1000) / 1000;
+      const pose = {
+        box: { x: r3(box.x / w), y: r3(box.y / h), w: r3(box.size / w), h: r3(box.size / h) },
+        points: hands.map((hand) => hand.map((p) => ({ x: r3(p.x), y: r3(p.y) }))),
+      };
+      samples.push({ t, vec, hands: sawHands, pose });
       onFrame?.({ t, frame, box, points: hands, hands: sawHands });
       onProgress?.({ done: i + 1, total, msPerFrame: (performance.now() - started) / (i + 1) });
     }

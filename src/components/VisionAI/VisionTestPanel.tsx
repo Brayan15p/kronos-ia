@@ -4,12 +4,14 @@
 // dispositivo: el video no sale del navegador. No mide tiempos ni emociones ni postura.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, BarChart3, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, RotateCcw, Square, Trash2, Upload, X, FlaskConical,
+  AlertTriangle, Camera, CheckCircle2, Circle, Cpu, Download, FileVideo, Film, Flag, Play, RotateCcw, ShieldCheck, Square, Trash2, Upload, X, FlaskConical,
 } from "lucide-react";
 import { useTimeStudy } from "@/context/TimeStudyContext";
 import { Embedder, type EmbedderInfo } from "@/lib/browserOps/embedder";
 import { sampleVideo, type SampleProgress } from "@/lib/browserOps/videoSampler";
-import { LiveAnalysis, PlaybackOverlay, StageBar, type LiveAnalysisHandle, type StageId } from "./AnalysisOverlay";
+import { LayerToggles, LiveAnalysis, PlaybackOverlay, StageBar, type LiveAnalysisHandle, type StageId } from "./AnalysisOverlay";
+import { useLayers } from "./useLayers";
+import { clock, expectedOrder, verifyAlerts } from "@/lib/visionOverlay";
 import { recognize, NO_STEP, type Sample, type Segment, type TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInference";
 import {
@@ -34,7 +36,7 @@ const SUGGESTED: Record<string, string[]> = {
 
 type Source = "camera" | "file" | "demo";
 type Truth = { split: string; source: string; segments: (LabeledSpan & { es: string })[] };
-type Result = { spans: (LabeledSpan & { es: string; confidence: number; needsReview: boolean })[]; agreement?: number };
+type Result = { spans: (LabeledSpan & { es: string; confidence: number; needsReview: boolean })[]; agreement?: number; /** Orden enseñado de los pasos, si se conoce. */ order?: string[] };
 
 const Step: React.FC<{ n: number; title: string; children: React.ReactNode }> = ({ n, title, children }) => (
   <div className="space-y-2">
@@ -90,7 +92,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
   const [samples, setSamples] = useState<Sample[]>([]);
   const [phase, setPhase] = useState<"idle" | "model" | "sampling" | "recognize" | "ready">("idle");
   const [progress, setProgress] = useState<SampleProgress>({ done: 0, total: 0, msPerFrame: 0 });
-  const [overlayOn, setOverlayOn] = useState(true);
+  const [layers, toggleLayer, setAllLayers] = useLayers();
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const liveRef = useRef<LiveAnalysisHandle>(null);
   const [download, setDownload] = useState(0);
@@ -259,7 +261,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
         es: g.step === NO_STEP ? "Sin paso" : stepNames[g.step], confidence: g.confidence, needsReview: g.needsReview,
     }));
     const duration = samples.length ? samples[samples.length - 1].t + 1 / REF_FPS : 0;
-    setResult({ spans, agreement: truth && source === "demo" ? agreement(spans, truth.segments, duration) : undefined });
+    setResult({ spans, agreement: truth && source === "demo" ? agreement(spans, truth.segments, duration) : undefined, order: [...stepNames] });
     if (libId) onTeach?.(libId, stepNames, taught, r.segments);
   };
 
@@ -281,7 +283,13 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
   const stageDetail = phase === "model" ? (download ? `descargando ${download} %` : "solo la primera vez")
     : phase === "ready" && !result && model.kind === "reference" ? "marca los pasos en el primer ensamble" : undefined;
   const videoDuration = videoEl && Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
-  const playAll = () => { if (!videoEl) return; setOverlayOn(true); videoEl.currentTime = 0; void videoEl.play(); };
+  const playAll = () => { if (!videoEl) return; if (!Object.values(layers).some(Boolean)) setAllLayers(true); videoEl.currentTime = 0; void videoEl.play(); };
+  const stepOrder = useMemo(() => (result ? expectedOrder(result.spans, result.order) : []), [result]);
+  const alerts = useMemo(() => {
+    if (!result) return [];
+    const es = new Map(result.spans.map((s) => [s.label, s.es]));
+    return verifyAlerts(result.spans, stepOrder, (l) => es.get(l) ?? l);
+  }, [result, stepOrder]);
   const handsShare = samples.length ? samples.filter((s) => s.hands).length / samples.length : 0;
 
   return (
@@ -377,8 +385,8 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
         {videoUrl && (
           <div className="space-y-2">
             <div className={`relative ${phase === "sampling" ? "hidden" : ""}`}>
-              <video ref={(el) => { videoRef.current = el; setVideoEl(el); }} src={videoUrl} controls playsInline className="w-full max-h-80 rounded bg-black" />
-              {result && overlayOn && <PlaybackOverlay video={videoEl} spans={result.spans} total={total} colorOf={colorOf} />}
+              <video ref={(el) => { videoRef.current = el; setVideoEl(el); }} src={videoUrl} controls playsInline className={`block w-full rounded bg-black ${result ? "max-h-[28rem]" : "max-h-80"}`} />
+              {result && <PlaybackOverlay video={videoEl} spans={result.spans} total={total} colorOf={colorOf} samples={samples} order={stepOrder} layers={layers} alerts={alerts} />}
             </div>
             {phase === "sampling" && <LiveAnalysis ref={liveRef} done={progress.done} total={progress.total} msPerFrame={progress.msPerFrame} duration={videoDuration} />}
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -389,17 +397,13 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
                 }}><Download className="w-3.5 h-3.5" /> Guardar clip</button>
               )}
               {result && (
-                <>
-                  <button className="btn-primary-glass text-xs flex items-center gap-1" onClick={playAll}><RotateCcw className="w-3.5 h-3.5" /> Ver análisis completo</button>
-                  <button aria-pressed={overlayOn} className="btn-secondary-glass text-xs flex items-center gap-1" onClick={() => setOverlayOn((v) => !v)}>
-                    <BarChart3 className="w-3.5 h-3.5" /> {overlayOn ? "Ocultar gráficas" : "Mostrar gráficas"}
-                  </button>
-                </>
+                <button className="btn-primary-glass text-xs flex items-center gap-1" onClick={playAll}><RotateCcw className="w-3.5 h-3.5" /> Ver análisis completo</button>
               )}
               {source !== "demo" && (
                 <button className="btn-secondary-glass text-xs flex items-center gap-1" onClick={() => void chooseSource(source)}><X className="w-3.5 h-3.5" /> Cambiar video</button>
               )}
             </div>
+            {result && <LayerToggles layers={layers} toggle={toggleLayer} setAll={setAllLayers} alerts={alerts.length} />}
           </div>
         )}
       </Step>
@@ -484,6 +488,21 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
                   <p className="text-[11px] text-muted-foreground">del tiempo tiene la acción correcta</p>
                 </div>
               )}
+              <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+                <p className="text-[11px] text-muted-foreground flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" /> Verificación del orden</p>
+                {alerts.some((a) => a.kind !== "review") ? (
+                  <ul className="mt-1 space-y-1 text-[11px] max-h-32 overflow-auto">
+                    {alerts.filter((a) => a.kind !== "review").map((a) => (
+                      <li key={`${a.kind}-${a.t}`}>
+                        <button className="text-left hover:underline" onClick={() => seek(Math.max(0, a.t - 1))}>
+                          <span className={a.kind === "skip" ? "text-red-400" : "text-orange-400"}>{clock(a.t)}</span> {a.message}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-1 text-xs text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Todos los ciclos siguen el orden</p>}
+                <p className="mt-1 text-[10px] text-muted-foreground">Orden esperado: {stepOrder.map((l) => result.spans.find((s) => s.label === l)?.es ?? l).join(" → ") || "—"}</p>
+              </div>
               <p className="text-[11px] text-muted-foreground">Los tramos tenues tienen poca confianza: el modelo duda y conviene revisarlos.</p>
             </div>
           </div>
