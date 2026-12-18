@@ -3,17 +3,20 @@
 // - LiveAnalysis: mientras analiza, el cuadro que está mirando, la zona que recorta, las manos que
 //   encuentra, las etapas y cuánto falta.
 // - PlaybackOverlay: con el resultado, al reproducir, capas activables encima del propio video:
-//   Observar (esqueleto de manos y zona analizada), Entender (paso actual y línea de pasos),
-//   Verificar (pasos saltados, fuera de orden o dudosos) y Optimizar (cronómetro del ciclo y
-//   tiempo acumulado por paso).
+//   Observar (manos, cuerpo completo, estela del movimiento y zona analizada), Entender (paso
+//   actual y línea de pasos), Verificar (pasos saltados, fuera de orden o dudosos) y Optimizar
+//   (cronómetro del ciclo, tiempo por paso, distancia y velocidad de las manos, mapa de calor).
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Eye, Gauge, Loader2, ScanSearch, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Eye, Gauge, Loader2, ScanSearch, ShieldCheck } from "lucide-react";
 import type { SampleFrame } from "@/lib/browserOps/videoSampler";
 import type { LayerId, Layers } from "./useLayers";
 import {
   clock, cycleAt, cyclesOf, etaSeconds, operationCounter, poseAt, spanIndexAt, stepTotalsUntil, verifyAlerts,
   type OverlayAlert, type OverlaySpan, type PoseLike,
 } from "@/lib/visionOverlay";
+import {
+  distanceBetween, fmtDistance, heatGrid, legs, motionUntil, shoulderWidth, trailAt, wristTrack, type Hand, type MotionSample,
+} from "@/lib/motion";
 
 export type StageId = "model" | "sampling" | "recognize" | "ready";
 const STAGES: { id: StageId; label: string }[] = [
@@ -108,10 +111,10 @@ LiveAnalysis.displayName = "LiveAnalysis";
 
 /** Las capas agrupadas por lo que hace KRONOS: observar, entender, verificar y optimizar. */
 const LAYER_GROUPS: { title: string; icon: React.ElementType; layers: { id: LayerId; label: string }[] }[] = [
-  { title: "Observar", icon: Eye, layers: [{ id: "hands", label: "Manos" }, { id: "zone", label: "Zona analizada" }] },
+  { title: "Observar", icon: Eye, layers: [{ id: "hands", label: "Manos" }, { id: "body", label: "Cuerpo" }, { id: "trails", label: "Trayectoria" }, { id: "zone", label: "Zona analizada" }] },
   { title: "Entender", icon: ScanSearch, layers: [{ id: "step", label: "Paso actual" }, { id: "timeline", label: "Línea de pasos" }] },
   { title: "Verificar", icon: ShieldCheck, layers: [{ id: "alerts", label: "Alertas" }] },
-  { title: "Optimizar", icon: Gauge, layers: [{ id: "cycle", label: "Ciclo" }, { id: "totals", label: "Tiempo por paso" }] },
+  { title: "Optimizar", icon: Gauge, layers: [{ id: "cycle", label: "Ciclo" }, { id: "totals", label: "Tiempo por paso" }, { id: "motion", label: "Movimiento" }, { id: "heat", label: "Mapa de calor" }] },
 ];
 
 /** Interruptores de las capas, debajo del video. */
@@ -148,6 +151,37 @@ const HAND_LINKS: [number, number][] = [
 // Con codos y muñecas (modelo entrenado): codo izq.→muñeca izq., codo der.→muñeca der.
 const ARM_LINKS: [number, number][] = [[0, 2], [1, 3]];
 const TIPS = new Set([4, 8, 12, 16, 20]);
+// Cuerpo de MediaPipe Pose: tronco, brazos, manos (meñique, índice, pulgar) y piernas.
+const BODY_LINKS: [number, number][] = [
+  [11, 12], [11, 23], [12, 24], [23, 24],
+  [11, 13], [13, 15], [15, 17], [15, 19], [15, 21], [17, 19],
+  [12, 14], [14, 16], [16, 18], [16, 20], [16, 22], [18, 20],
+  [23, 25], [25, 27], [27, 29], [27, 31], [24, 26], [26, 28], [28, 30], [28, 32],
+];
+/** Colores fijos por mano en todas las capas: izquierda cian, derecha rosa. */
+const HAND_COLOR: Record<Hand, string> = { l: "#22d3ee", r: "#f472b6" };
+const BODY_VIS = 0.5;
+
+/** Mapa de calor ya pintado en un canvas pequeño (una celda = un píxel); se escala suave al dibujar. */
+function heatCanvas(samples: MotionSample[]): HTMLCanvasElement | null {
+  const g = heatGrid(samples);
+  if (!g.max) return null;
+  const c = document.createElement("canvas");
+  c.width = g.cols; c.height = g.rows;
+  const ctx = c.getContext("2d")!;
+  const img = ctx.createImageData(g.cols, g.rows);
+  for (let i = 0; i < g.cells.length; i++) {
+    const v = Math.sqrt(g.cells[i] / g.max); // raíz: que se vean también las zonas poco usadas
+    if (!v) continue;
+    // De amarillo (poco) a rojo (mucho).
+    img.data[i * 4] = 255; img.data[i * 4 + 1] = Math.round(220 * (1 - v)); img.data[i * 4 + 2] = 40;
+    img.data[i * 4 + 3] = Math.round(70 + 150 * v);
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+interface DrawExtras { trail: Record<Hand, { x: number; y: number }[]>; heat: HTMLCanvasElement | null; aspect: number }
 
 /** Rectángulo donde el navegador pinta el video dentro de su caja (object-fit: contain). */
 function contentRect(v: HTMLVideoElement) {
@@ -157,7 +191,7 @@ function contentRect(v: HTMLVideoElement) {
   return { x: (cw - vw * k) / 2, y: (ch - vh * k) / 2, w: vw * k, h: vh * k, cw, ch };
 }
 
-function drawPose(c: HTMLCanvasElement, v: HTMLVideoElement, pose: PoseLike | null, layers: Layers, accent: string) {
+function drawPose(c: HTMLCanvasElement, v: HTMLVideoElement, pose: PoseLike | null, layers: Layers, accent: string, extras: DrawExtras) {
   const dpr = window.devicePixelRatio || 1;
   const r = contentRect(v);
   if (c.width !== Math.round(r.cw * dpr) || c.height !== Math.round(r.ch * dpr)) { c.width = Math.round(r.cw * dpr); c.height = Math.round(r.ch * dpr); }
@@ -165,8 +199,30 @@ function drawPose(c: HTMLCanvasElement, v: HTMLVideoElement, pose: PoseLike | nu
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, r.cw, r.ch);
-  if (!pose) return;
   const X = (x: number) => r.x + x * r.w, Y = (y: number) => r.y + y * r.h;
+  if (layers.heat && extras.heat) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.globalAlpha = 0.55; ctx.filter = "blur(6px)";
+    ctx.drawImage(extras.heat, r.x, r.y, r.w, r.h);
+    ctx.restore();
+  }
+  if (layers.trails) {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const h of ["l", "r"] as const) {
+      const pts = extras.trail[h];
+      // Segmentos cada vez más opacos y gruesos hacia el presente: se lee la dirección del gesto.
+      for (let i = 1; i < pts.length; i++) {
+        const a = i / pts.length;
+        ctx.strokeStyle = HAND_COLOR[h]; ctx.globalAlpha = 0.15 + 0.75 * a; ctx.lineWidth = 1.5 + 3 * a;
+        ctx.beginPath();
+        ctx.moveTo(X(pts[i - 1].x / extras.aspect), Y(pts[i - 1].y)); ctx.lineTo(X(pts[i].x / extras.aspect), Y(pts[i].y));
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  if (!pose) return;
   const hasHands = pose.points.some((p) => p.length > 0);
   if (layers.zone) {
     const { x, y, w, h } = pose.box;
@@ -188,6 +244,29 @@ function drawPose(c: HTMLCanvasElement, v: HTMLVideoElement, pose: PoseLike | nu
     ctx.stroke();
     ctx.font = "600 11px ui-sans-serif, system-ui"; ctx.fillStyle = color;
     ctx.fillText(hasHands ? "zona analizada" : "sin manos: zona central", x0 + 4, y0 > r.y + 14 ? y0 - 5 : y0 + 14);
+  }
+  if (layers.body && pose.body) {
+    const b = pose.body;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (const [i, j] of BODY_LINKS) {
+      if (b[i].v < BODY_VIS || b[j].v < BODY_VIS) continue;
+      ctx.moveTo(X(b[i].x), Y(b[i].y)); ctx.lineTo(X(b[j].x), Y(b[j].y));
+    }
+    ctx.stroke();
+    for (const [i, color] of [[11, "#fff"], [12, "#fff"], [13, HAND_COLOR.l], [14, HAND_COLOR.r], [15, HAND_COLOR.l], [16, HAND_COLOR.r], [23, "#fff"], [24, "#fff"]] as [number, string][]) {
+      if (b[i].v < BODY_VIS) continue;
+      ctx.beginPath(); ctx.arc(X(b[i].x), Y(b[i].y), i >= 15 && i <= 16 ? 5 : 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.lineWidth = 1; ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.stroke();
+    }
+    // Cabeza: un círculo en la nariz, del tamaño de los hombros.
+    if (b[0].v >= BODY_VIS && b[11].v >= BODY_VIS && b[12].v >= BODY_VIS) {
+      const rad = Math.hypot(X(b[11].x) - X(b[12].x), Y(b[11].y) - Y(b[12].y)) * 0.28;
+      ctx.beginPath(); ctx.arc(X(b[0].x), Y(b[0].y), rad, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255,255,255,0.6)"; ctx.lineWidth = 2; ctx.stroke();
+    }
   }
   if (layers.hands) {
     for (const hand of pose.points) {
@@ -242,20 +321,37 @@ export const PlaybackOverlay: React.FC<{
   const cur = i >= 0 ? spans[i] : null;
   const step = cur && cur.label !== "NA" ? cur : null;
   const accent = step ? colorOf(step.label) : "#38bdf8";
-  const showPose = layers.hands || layers.zone;
+  const showPose = layers.hands || layers.body || layers.zone || layers.trails || layers.heat;
   const pose = useMemo(() => (showPose ? poseAt(samples, t) : null), [samples, t, showPose]);
+
+  // Movimiento: trayectoria de las muñecas (del cuerpo), distancias en cm y zonas de trabajo.
+  const [aspect, setAspect] = useState(16 / 9);
+  useEffect(() => {
+    if (!video) return;
+    const read = () => { if (video.videoWidth && video.videoHeight) setAspect(video.videoWidth / video.videoHeight); };
+    read(); video.addEventListener("loadedmetadata", read);
+    return () => video.removeEventListener("loadedmetadata", read);
+  }, [video]);
+  const track = useMemo(() => wristTrack(samples as MotionSample[], aspect), [samples, aspect]);
+  const unit = useMemo(() => shoulderWidth(samples as MotionSample[], aspect), [samples, aspect]);
+  const allLegs = useMemo(() => (unit ? legs(track, unit) : []), [track, unit]);
+  const heat = useMemo(() => (layers.heat ? heatCanvas(samples as MotionSample[]) : null), [samples, layers.heat]);
+  const trail = useMemo(() => (layers.trails ? trailAt(track, t, 2) : { l: [], r: [] }), [track, t, layers.trails]);
+  const extras = useMemo<DrawExtras>(() => ({ trail, heat, aspect }), [trail, heat, aspect]);
 
   useEffect(() => {
     const c = canvasRef.current;
-    if (c && video) drawPose(c, video, pose, layers, accent);
-  }, [pose, layers, accent, video]);
+    if (c && video) drawPose(c, video, pose, layers, accent, extras);
+  }, [pose, layers, accent, video, extras]);
   // Al cambiar el tamaño de la ventana, redibujar con la nueva escala.
   useEffect(() => {
     if (!video) return;
-    const ro = new ResizeObserver(() => { if (canvasRef.current) drawPose(canvasRef.current, video, poseAt(samples, video.currentTime), layers, accent); });
+    const ro = new ResizeObserver(() => { if (canvasRef.current) drawPose(canvasRef.current, video, poseAt(samples, video.currentTime), layers, accent, extras); });
     ro.observe(video);
     return () => ro.disconnect();
-  }, [video, samples, layers, accent]);
+  }, [video, samples, layers, accent, extras]);
+  const motion = useMemo(() => (allLegs.length ? motionUntil(allLegs, t) : null), [allLegs, t]);
+  const stepCm = step && allLegs.length ? distanceBetween(allLegs, step.start, Math.min(t, step.end)) : null;
 
   const totals = useMemo(() => stepTotalsUntil(spans, t), [spans, t]);
   const max = useMemo(() => Math.max(1, ...stepTotalsUntil(spans).map((s) => s.seconds)), [spans]);
@@ -325,6 +421,31 @@ export const PlaybackOverlay: React.FC<{
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {a.message}
             </div>
           ))}
+        </div>
+      )}
+
+      {layers.motion && (
+        <div className="absolute bottom-24 left-2 w-48 rounded-lg bg-black/70 p-2 backdrop-blur-sm">
+          <p className="text-[9px] uppercase tracking-wide text-white/60 flex items-center gap-1"><Activity className="w-3 h-3" /> Movimiento de las manos</p>
+          {motion ? (
+            <>
+              <div className="mt-1 grid grid-cols-2 gap-x-2 text-[10px]">
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: HAND_COLOR.l }} />izq.</span>
+                <span className="font-mono text-right">{fmtDistance(motion.left)}</span>
+                <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{ background: HAND_COLOR.r }} />der.</span>
+                <span className="font-mono text-right">{fmtDistance(motion.right)}</span>
+              </div>
+              <div className="mt-1 flex items-baseline justify-between text-[10px]">
+                <span className="text-white/70">ahora</span>
+                <span className="font-mono font-bold text-sm">{Math.round(motion.speed)} <span className="text-[10px] font-normal">cm/s</span></span>
+              </div>
+              <div className="mt-0.5 h-1 rounded bg-white/15" title="Tiempo en movimiento">
+                <div className="h-1 rounded bg-emerald-400" style={{ width: `${Math.round(motion.moving * 100)}%` }} />
+              </div>
+              <p className="text-[10px] text-white/70">en movimiento {Math.round(motion.moving * 100)} % del tiempo</p>
+              {stepCm != null && step && <p className="text-[10px] text-white/70 truncate">en este paso: <span className="font-mono text-white">{fmtDistance(stepCm)}</span></p>}
+            </>
+          ) : <p className="mt-1 text-[10px] text-white/70">sin cuerpo detectado: no se puede medir</p>}
         </div>
       )}
 

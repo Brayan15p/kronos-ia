@@ -7,7 +7,12 @@
 
 /** Un instante muestreado del video: tiempo en segundos y su vector (ya calculado). */
 /** Lo que vio el detector en ese instante, normalizado 0–1: sirve para dibujar las capas sobre el video. */
-export interface SamplePose { box: { x: number; y: number; w: number; h: number }; points: { x: number; y: number }[][] }
+export interface SamplePose {
+  box: { x: number; y: number; w: number; h: number };
+  points: { x: number; y: number }[][];
+  /** Cuerpo completo (33 puntos de MediaPipe Pose) con visibilidad `v` 0–1, si se detectó a la persona. */
+  body?: { x: number; y: number; v: number }[];
+}
 
 export interface Sample { t: number; vec: Float32Array; hands: boolean; pose?: SamplePose }
 

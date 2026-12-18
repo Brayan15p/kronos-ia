@@ -12,6 +12,7 @@ import { sampleVideo, type SampleProgress } from "@/lib/browserOps/videoSampler"
 import { LayerToggles, LiveAnalysis, PlaybackOverlay, StageBar, type LiveAnalysisHandle, type StageId } from "./AnalysisOverlay";
 import { useLayers } from "./useLayers";
 import { clock, expectedOrder, verifyAlerts } from "@/lib/visionOverlay";
+import { distanceBetween, fmtDistance, legs as motionLegs, shoulderWidth, wristTrack } from "@/lib/motion";
 import { recognize, NO_STEP, type Sample, type Segment, type TaughtSpan } from "@/lib/browserOps/operationMemory";
 import { agreement, runTrainedModel, type LabeledSpan } from "@/lib/visionInference";
 import {
@@ -290,6 +291,22 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
     const es = new Map(result.spans.map((s) => [s.label, s.es]));
     return verifyAlerts(result.spans, stepOrder, (l) => es.get(l) ?? l);
   }, [result, stepOrder]);
+  // Cuánto se mueven las manos en cada paso (cm de las dos manos, por vez que ocurre el paso).
+  const motionBySteps = useMemo(() => {
+    if (!result || !videoEl?.videoWidth) return null;
+    const aspect = videoEl.videoWidth / videoEl.videoHeight;
+    const unit = shoulderWidth(samples, aspect);
+    if (!unit) return null;
+    const all = motionLegs(wristTrack(samples, aspect), unit);
+    const by = new Map<string, { es: string; cm: number; n: number }>();
+    for (const s of result.spans) {
+      if (s.label === "NA" || s.end - s.start < 0.5) continue;
+      const cur = by.get(s.label) ?? { es: s.es, cm: 0, n: 0 };
+      cur.cm += distanceBetween(all, s.start, s.end); cur.n += 1;
+      by.set(s.label, cur);
+    }
+    return [...by.entries()].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.cm / b.n - a.cm / a.n);
+  }, [result, samples, videoEl]);
   const handsShare = samples.length ? samples.filter((s) => s.hands).length / samples.length : 0;
 
   return (
@@ -503,6 +520,21 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
                 ) : <p className="mt-1 text-xs text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Todos los ciclos siguen el orden</p>}
                 <p className="mt-1 text-[10px] text-muted-foreground">Orden esperado: {stepOrder.map((l) => result.spans.find((s) => s.label === l)?.es ?? l).join(" → ") || "—"}</p>
               </div>
+              {motionBySteps && motionBySteps.length > 0 && (
+                <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+                  <p className="text-[11px] text-muted-foreground">Movimiento de las manos por paso</p>
+                  <ul className="mt-1 space-y-0.5 text-[11px]">
+                    {motionBySteps.map((m) => (
+                      <li key={m.label} className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-sm shrink-0" style={{ background: colorOf(m.label) }} />
+                        <span className="flex-1 truncate">{m.es}</span>
+                        <span className="font-mono">{fmtDistance(m.cm / m.n)}</span><span className="text-muted-foreground">/vez</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-[10px] text-muted-foreground">Aproximado: usa el ancho de hombros (≈ 40 cm) como regla. Sirve para comparar pasos y operarios.</p>
+                </div>
+              )}
               <p className="text-[11px] text-muted-foreground">Los tramos tenues tienen poca confianza: el modelo duda y conviene revisarlos.</p>
             </div>
           </div>

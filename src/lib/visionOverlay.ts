@@ -133,7 +133,7 @@ export function verifyAlerts(spans: OverlaySpan[], order: string[], esOf: (label
   return alerts.sort((a, b) => a.t - b.t);
 }
 
-export interface PoseLike { box: { x: number; y: number; w: number; h: number }; points: { x: number; y: number }[][] }
+export interface PoseLike { box: { x: number; y: number; w: number; h: number }; points: { x: number; y: number }[][]; body?: { x: number; y: number; v: number }[] }
 
 /**
  * Pose en el instante t, interpolada entre las dos muestras vecinas para que el esqueleto se mueva
@@ -155,5 +155,9 @@ export function poseAt(samples: { t: number; pose?: PoseLike }[], t: number, max
   const points = same
     ? a.pose.points.map((hand, i) => hand.map((p, j) => ({ x: mix(p.x, b.pose!.points[i][j].x), y: mix(p.y, b.pose!.points[i][j].y) })))
     : (k < 0.5 ? a.pose.points : b.pose.points);
-  return { box, points };
+  const ab = a.pose.body, bb = b.pose.body;
+  const body = ab && bb && ab.length === bb.length
+    ? ab.map((p, j) => ({ x: mix(p.x, bb[j].x), y: mix(p.y, bb[j].y), v: Math.min(p.v, bb[j].v) }))
+    : (k < 0.5 ? ab : bb);
+  return body ? { box, points, body } : { box, points };
 }
