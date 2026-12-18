@@ -15,6 +15,8 @@ export interface PartDef {
   shapes: Shape[];
   /** Pieza base: ya está desde el inicio (el tablero sobre el que se monta todo). */
   base?: boolean;
+  /** Se monta toda junta en un solo paso (p. ej. «Insertar pasadores»): un paso completa todas las unidades. */
+  batch?: boolean;
   /** Palabras (en minúscula y sin tildes) que la nombran en los pasos. */
   words: string[];
 }
@@ -58,7 +60,7 @@ export const PRODUCTS: Record<string, Product> = {
     id: "Kallax_Shelf_Drawer", nombre: "Cajonera KALLAX",
     parts: [
       { id: "front", nombre: "Panel frontal", base: true, words: ["panel frontal", "frente"], shapes: [{ kind: "rect", x: 16, y: 52, w: 68, h: 7 }] },
-      { id: "pin", nombre: "Pasadores", words: ["pasador", "espiga"], shapes: [
+      { id: "pin", nombre: "Pasadores", batch: true, words: ["pasador", "espiga"], shapes: [
         { kind: "circle", cx: 24, cy: 49, r: 2 }, { kind: "circle", cx: 76, cy: 49, r: 2 },
         { kind: "circle", cx: 24, cy: 12, r: 2 }, { kind: "circle", cx: 76, cy: 12, r: 2 }] },
       { id: "side", nombre: "Paneles laterales", words: ["panel lateral", "lateral"], shapes: [
@@ -114,7 +116,10 @@ export function assemblyAt(product: Product, spans: { start: number; end: number
     const { part, role } = readStep(product, s.es);
     if (!part) continue;
     if (t < s.end) { active = part; continue; }
-    if (role === "install") done.set(part, (done.get(part) ?? 0) + 1);
+    if (role === "install") {
+      const def = product.parts.find((p) => p.id === part);
+      done.set(part, def?.batch ? def.shapes.length : (done.get(part) ?? 0) + 1);
+    }
   }
   return product.parts.map((p) => ({
     id: p.id, nombre: p.nombre, total: p.shapes.length, base: !!p.base, active: active === p.id,

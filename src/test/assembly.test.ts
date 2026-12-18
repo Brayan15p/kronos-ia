@@ -22,6 +22,8 @@ describe("estructura del ensamble", () => {
     expect(at(15)).toMatchObject({ done: 1, active: true });
     expect(at(25).done).toBe(2);
     expect(assemblyAt(lack, spans, 0)[0]).toMatchObject({ id: "top", base: true, done: 1 });
+    const pins = assemblyAt(kallax, [sp(0, 3, "Insertar pasador del cajón")], 5).find((p) => p.id === "pin")!;
+    expect(pins.done).toBe(4);
     expect(assemblyProgress(assemblyAt(lack, spans, 25))).toBeCloseTo(0.5);
   });
 });
