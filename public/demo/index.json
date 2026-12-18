@@ -3,5 +3,20 @@
   "video": "/demo/ikea_asm_lack_side_table_0024.mp4",
   "truth": "/demo/ikea_asm_lack_side_table_0024.json",
   "nombre": "Mesa auxiliar LACK · IKEA ASM 0024"
+ },
+ "Lack_Coffee_Table": {
+  "video": "/demo/ikea_asm_lack_coffee_table_0039.mp4",
+  "truth": "/demo/ikea_asm_lack_coffee_table_0039.json",
+  "nombre": "Mesa de centro LACK · IKEA ASM 0039"
+ },
+ "Lack_TV_Bench": {
+  "video": "/demo/ikea_asm_lack_tv_bench_0014.mp4",
+  "truth": "/demo/ikea_asm_lack_tv_bench_0014.json",
+  "nombre": "Mueble de TV LACK · IKEA ASM 0014"
+ },
+ "Kallax_Shelf_Drawer": {
+  "video": "/demo/ikea_asm_kallax_shelf_drawer_0014.mp4",
+  "truth": "/demo/ikea_asm_kallax_shelf_drawer_0014.json",
+  "nombre": "Cajonera KALLAX · IKEA ASM 0014"
  }
 }

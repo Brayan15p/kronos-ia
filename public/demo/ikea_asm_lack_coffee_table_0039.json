@@ -1,0 +1,192 @@
+{
+ "video": "/demo/ikea_asm_lack_coffee_table_0039.mp4",
+ "video_id": "Lack_Coffee_Table/0039_white_floor_08_04_2019_08_28_10_35",
+ "camera": "dev3",
+ "split": "testing",
+ "furniture": "Lack_Coffee_Table",
+ "fps": 25,
+ "duration_s": 117.84,
+ "source": "IKEA ASM (Ben-Shabat et al., WACV 2021) · CC BY-NC 4.0 · solo investigación",
+ "segments": [
+  {
+   "start": 0.0,
+   "end": 5.08,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 5.08,
+   "end": 6.24,
+   "label": "pick up leg",
+   "es": "Tomar pata"
+  },
+  {
+   "start": 6.28,
+   "end": 7.24,
+   "label": "lay down leg",
+   "es": "Bajar pata"
+  },
+  {
+   "start": 7.24,
+   "end": 7.72,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 7.72,
+   "end": 11.0,
+   "label": "flip table top",
+   "es": "Voltear tablero"
+  },
+  {
+   "start": 11.0,
+   "end": 11.16,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 11.16,
+   "end": 12.44,
+   "label": "pick up leg",
+   "es": "Tomar pata"
+  },
+  {
+   "start": 12.48,
+   "end": 14.0,
+   "label": "align leg screw with table thread",
+   "es": "Alinear tornillo de la pata con la rosca"
+  },
+  {
+   "start": 14.04,
+   "end": 31.96,
+   "label": "spin leg",
+   "es": "Enroscar pata (girar)"
+  },
+  {
+   "start": 31.96,
+   "end": 33.04,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 33.04,
+   "end": 33.84,
+   "label": "pick up leg",
+   "es": "Tomar pata"
+  },
+  {
+   "start": 33.84,
+   "end": 35.36,
+   "label": "align leg screw with table thread",
+   "es": "Alinear tornillo de la pata con la rosca"
+  },
+  {
+   "start": 35.36,
+   "end": 48.04,
+   "label": "spin leg",
+   "es": "Enroscar pata (girar)"
+  },
+  {
+   "start": 48.04,
+   "end": 48.36,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 48.36,
+   "end": 49.64,
+   "label": "pick up leg",
+   "es": "Tomar pata"
+  },
+  {
+   "start": 49.64,
+   "end": 53.04,
+   "label": "align leg screw with table thread",
+   "es": "Alinear tornillo de la pata con la rosca"
+  },
+  {
+   "start": 53.04,
+   "end": 63.56,
+   "label": "spin leg",
+   "es": "Enroscar pata (girar)"
+  },
+  {
+   "start": 63.56,
+   "end": 63.84,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 63.84,
+   "end": 65.24,
+   "label": "pick up leg",
+   "es": "Tomar pata"
+  },
+  {
+   "start": 65.24,
+   "end": 68.04,
+   "label": "align leg screw with table thread",
+   "es": "Alinear tornillo de la pata con la rosca"
+  },
+  {
+   "start": 68.04,
+   "end": 81.96,
+   "label": "spin leg",
+   "es": "Enroscar pata (girar)"
+  },
+  {
+   "start": 81.96,
+   "end": 83.28,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 83.28,
+   "end": 87.2,
+   "label": "flip shelf",
+   "es": "Voltear repisa"
+  },
+  {
+   "start": 87.2,
+   "end": 88.92,
+   "label": "pick up shelf",
+   "es": "Tomar repisa"
+  },
+  {
+   "start": 88.92,
+   "end": 89.72,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 89.72,
+   "end": 91.88,
+   "label": "lay down shelf",
+   "es": "Bajar repisa"
+  },
+  {
+   "start": 91.88,
+   "end": 98.56,
+   "label": "flip table",
+   "es": "Voltear mesa"
+  },
+  {
+   "start": 98.56,
+   "end": 101.32,
+   "label": "flip shelf",
+   "es": "Voltear repisa"
+  },
+  {
+   "start": 101.32,
+   "end": 114.32,
+   "label": "attach shelf to table",
+   "es": "Fijar repisa a la mesa"
+  },
+  {
+   "start": 114.32,
+   "end": 117.76,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  }
+ ]
+}
