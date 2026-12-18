@@ -1,0 +1,138 @@
+{
+ "video": "/demo/ikea_asm_kallax_shelf_drawer_0014.mp4",
+ "video_id": "Kallax_Shelf_Drawer/0014_black_floor_05_02_2019_08_19_12_46",
+ "camera": "dev3",
+ "split": "testing",
+ "furniture": "Kallax_Shelf_Drawer",
+ "fps": 25,
+ "duration_s": 61.68,
+ "source": "IKEA ASM (Ben-Shabat et al., WACV 2021) · CC BY-NC 4.0 · solo investigación",
+ "segments": [
+  {
+   "start": 0.0,
+   "end": 2.84,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 2.84,
+   "end": 3.24,
+   "label": "pick up front panel",
+   "es": "Tomar panel frontal"
+  },
+  {
+   "start": 3.24,
+   "end": 4.0,
+   "label": "lay down front panel",
+   "es": "Bajar panel frontal"
+  },
+  {
+   "start": 4.0,
+   "end": 5.56,
+   "label": "pick up side panel",
+   "es": "Tomar panel lateral"
+  },
+  {
+   "start": 5.56,
+   "end": 11.0,
+   "label": "align side panel holes with front panel dowels",
+   "es": "Alinear agujeros del panel lateral con espigas"
+  },
+  {
+   "start": 11.0,
+   "end": 13.92,
+   "label": "attach drawer side panel",
+   "es": "Fijar panel lateral del cajón"
+  },
+  {
+   "start": 13.92,
+   "end": 16.04,
+   "label": "pick up side panel",
+   "es": "Tomar panel lateral"
+  },
+  {
+   "start": 16.04,
+   "end": 16.96,
+   "label": "align side panel holes with front panel dowels",
+   "es": "Alinear agujeros del panel lateral con espigas"
+  },
+  {
+   "start": 16.96,
+   "end": 20.04,
+   "label": "attach drawer side panel",
+   "es": "Fijar panel lateral del cajón"
+  },
+  {
+   "start": 20.04,
+   "end": 22.8,
+   "label": "other",
+   "es": "Otra acción"
+  },
+  {
+   "start": 22.8,
+   "end": 23.8,
+   "label": "pick up pin",
+   "es": "Tomar pasador"
+  },
+  {
+   "start": 23.8,
+   "end": 24.44,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 24.44,
+   "end": 27.52,
+   "label": "pick up bottom panel",
+   "es": "Tomar panel inferior"
+  },
+  {
+   "start": 27.52,
+   "end": 39.52,
+   "label": "slide bottom of drawer",
+   "es": "Deslizar fondo del cajón"
+  },
+  {
+   "start": 39.52,
+   "end": 41.88,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  },
+  {
+   "start": 41.88,
+   "end": 43.28,
+   "label": "pick up back panel",
+   "es": "Tomar panel trasero"
+  },
+  {
+   "start": 43.28,
+   "end": 50.6,
+   "label": "attach drawer back panel",
+   "es": "Fijar panel trasero del cajón"
+  },
+  {
+   "start": 50.6,
+   "end": 52.4,
+   "label": "pick up pin",
+   "es": "Tomar pasador"
+  },
+  {
+   "start": 52.4,
+   "end": 56.96,
+   "label": "insert drawer pin",
+   "es": "Insertar pasador del cajón"
+  },
+  {
+   "start": 56.96,
+   "end": 60.64,
+   "label": "position the drawer right side up",
+   "es": "Poner el cajón al derecho"
+  },
+  {
+   "start": 60.64,
+   "end": 61.68,
+   "label": "NA",
+   "es": "Sin acción (fondo)"
+  }
+ ]
+}

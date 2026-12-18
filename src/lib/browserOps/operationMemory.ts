@@ -6,7 +6,15 @@
 // para revisión: nunca se inventa un paso. Lógica pura y probada; no depende del navegador.
 
 /** Un instante muestreado del video: tiempo en segundos y su vector (ya calculado). */
-export interface Sample { t: number; vec: Float32Array; hands: boolean }
+/** Lo que vio el detector en ese instante, normalizado 0–1: sirve para dibujar las capas sobre el video. */
+export interface SamplePose {
+  box: { x: number; y: number; w: number; h: number };
+  points: { x: number; y: number }[][];
+  /** Cuerpo completo (33 puntos de MediaPipe Pose) con visibilidad `v` 0–1, si se detectó a la persona. */
+  body?: { x: number; y: number; v: number }[];
+}
+
+export interface Sample { t: number; vec: Float32Array; hands: boolean; pose?: SamplePose }
 
 /** Tramo enseñado: el paso `step` (índice en la lista de pasos) ocurre entre start y end (s). */
 export interface TaughtSpan { step: number; start: number; end: number }
