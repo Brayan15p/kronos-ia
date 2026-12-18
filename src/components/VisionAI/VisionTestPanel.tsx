@@ -19,9 +19,10 @@ import {
   deleteModel, listStoredModels, modelsFor, parseModel, storeModel, type ModelOption, type TrainedModel,
 } from "@/lib/visionModels";
 import { FURNITURE } from "@/lib/visionTraining";
+import { PRODUCTS, assemblyAt, type DemoVideo } from "@/lib/assembly";
+import { AssemblyDiagram, PartsList } from "./AssemblyDiagram";
 import { REF_FPS } from "@/lib/visionAuto";
 
-const DEMO = { video: "/demo/ikea_asm_lack_side_table_0024.mp4", truth: "/demo/ikea_asm_lack_side_table_0024.json" };
 const PALETTE = ["#0ea5e9", "#22c55e", "#f59e0b", "#a855f7", "#ef4444", "#14b8a6", "#ec4899", "#84cc16", "#f97316", "#6366f1", "#06b6d4", "#eab308"];
 const fmt = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -120,11 +121,31 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
 
   const resetAnalysis = () => { abortRef.current?.abort(); setSamples([]); setResult(null); setPhase("idle"); setError(null); setEndMark(null); setMarks(stepNames.map(() => null)); };
 
-  const chooseFurniture = (id: string) => {
+  /** Abre el video de prueba del producto, con su anotación. false si ese producto aún no tiene. */
+  const [demos, setDemos] = useState<Record<string, DemoVideo>>(() =>
+    Object.fromEntries(Object.values(PRODUCTS).flatMap((p) => (p.demo ? [[p.id, p.demo]] : []))));
+  // public/demo/index.json lista los videos de prueba que ya existen (los genera demo-videos.yml).
+  useEffect(() => {
+    fetch("/demo/index.json").then((r) => (r.ok ? r.json() : {})).then((idx: Record<string, DemoVideo>) => setDemos((d) => ({ ...d, ...idx }))).catch(() => undefined);
+  }, []);
+  const loadDemo = (id: string): boolean => {
+    const d = demos[id];
+    setTruth(null);
+    if (!d) { setVideoUrl(undefined); setVideoName(""); return false; }
+    setVideoUrl(d.video); setVideoName(d.nombre);
+    fetch(d.truth).then((r) => r.json()).then((t: Truth) => setTruth({
+      ...t, segments: t.segments.map((g) => ({ ...g, label: g.label === "NA" ? "NA" : g.es })),
+    })).catch(() => setTruth(null));
+    return true;
+  };
+
+  const chooseFurniture = (id: string, src: Source = source) => {
     setFurniture(id);
     setModelId(null);
     setStepText((SUGGESTED[id] ?? (studySteps.length ? studySteps.map((s) => s.name) : ["Paso 1", "Paso 2", "Paso 3"])).join("\n"));
     resetAnalysis();
+    // Cada producto trae su propio video de prueba: al cambiar de producto, cambia el video.
+    if (src === "demo") loadDemo(id);
   };
 
   const stopCamera = () => { streamRef.current?.getTracks().forEach((t) => t.stop()); streamRef.current = null; setCamOn(false); setRecording(false); };
@@ -133,11 +154,7 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
     setSource(s); resetAnalysis(); setTruth(null); setClip(null);
     if (s !== "camera") stopCamera();
     if (s === "demo") {
-      setVideoUrl(DEMO.video); setVideoName("Mesa auxiliar LACK · IKEA ASM 0024");
-      fetch(DEMO.truth).then((r) => r.json()).then((t: Truth) => setTruth({
-        ...t, segments: t.segments.map((g) => ({ ...g, label: g.label === "NA" ? "NA" : g.es })),
-      })).catch(() => setTruth(null));
-      if (furniture !== "Lack_Side_Table") chooseFurniture("Lack_Side_Table");
+      loadDemo(furniture);
     } else {
       setVideoUrl(undefined); setVideoName("");
     }
@@ -285,6 +302,8 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
     : phase === "ready" && !result && model.kind === "reference" ? "marca los pasos en el primer ensamble" : undefined;
   const videoDuration = videoEl && Number.isFinite(videoEl.duration) ? videoEl.duration : 0;
   const playAll = () => { if (!videoEl) return; if (!Object.values(layers).some(Boolean)) setAllLayers(true); videoEl.currentTime = 0; void videoEl.play(); };
+  const product = PRODUCTS[furniture] ?? null;
+  const finalAssembly = useMemo(() => (product && result ? assemblyAt(product, result.spans, Infinity) : null), [product, result]);
   const stepOrder = useMemo(() => (result ? expectedOrder(result.spans, result.order) : []), [result]);
   const alerts = useMemo(() => {
     if (!result) return [];
@@ -394,16 +413,22 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
             <input type="file" accept="video/*" className="hidden" aria-label="Video para probar" onChange={(e) => onVideoFile(e.target.files?.[0] ?? null)} />
           </label>
         )}
+        {source === "demo" && !demos[furniture] && (
+          <p className="text-[11px] text-amber-500">
+            <AlertTriangle className="inline w-3.5 h-3.5 mr-1" />Todavía no hay video de prueba para «{furnitureName}». Graba uno con la cámara o súbelo,
+            o elige un producto con video: {Object.keys(demos).map((k) => PRODUCTS[k]?.nombre ?? k).join(", ")}.
+          </p>
+        )}
         {source === "demo" && truth && (
           <p className="text-[11px] text-muted-foreground">
-            Ensamble real de la mesa auxiliar LACK con sus {truth.segments.length} tramos anotados a mano. Es del split de <b>prueba</b>: ningún modelo lo vio al entrenar. {truth.source}.
+            Ensamble real de «{furnitureName}» con sus {truth.segments.length} tramos anotados a mano. Es del split de <b>prueba</b>: ningún modelo lo vio al entrenar. {truth.source}.
           </p>
         )}
         {videoUrl && (
           <div className="space-y-2">
             <div className={`relative ${phase === "sampling" ? "hidden" : ""}`}>
               <video ref={(el) => { videoRef.current = el; setVideoEl(el); }} src={videoUrl} controls playsInline className={`block w-full rounded bg-black ${result ? "max-h-[28rem]" : "max-h-80"}`} />
-              {result && <PlaybackOverlay video={videoEl} spans={result.spans} total={total} colorOf={colorOf} samples={samples} order={stepOrder} layers={layers} alerts={alerts} />}
+              {result && <PlaybackOverlay video={videoEl} spans={result.spans} total={total} colorOf={colorOf} samples={samples} order={stepOrder} layers={layers} alerts={alerts} product={product} />}
             </div>
             {phase === "sampling" && <LiveAnalysis ref={liveRef} done={progress.done} total={progress.total} msPerFrame={progress.msPerFrame} duration={videoDuration} />}
             <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -520,6 +545,14 @@ const VisionTestPanel: React.FC<Props> = ({ selection, onProgress, onGoTrain, on
                 ) : <p className="mt-1 text-xs text-emerald-400 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Todos los ciclos siguen el orden</p>}
                 <p className="mt-1 text-[10px] text-muted-foreground">Orden esperado: {stepOrder.map((l) => result.spans.find((s) => s.label === l)?.es ?? l).join(" → ") || "—"}</p>
               </div>
+              {product && finalAssembly && (
+                <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.08]">
+                  <p className="text-[11px] text-muted-foreground">Estructura de «{product.nombre}» al final del video</p>
+                  <AssemblyDiagram product={product} state={finalAssembly} className="w-full max-w-[12rem] h-auto my-1.5" />
+                  <PartsList product={product} state={finalAssembly} />
+                  <p className="mt-1 text-[10px] text-muted-foreground">Se cuenta una pieza cada vez que termina un paso de montarla (enroscar, fijar, deslizar, insertar).</p>
+                </div>
+              )}
               {motionBySteps && motionBySteps.length > 0 && (
                 <div className="p-3 rounded-lg bg-white/[0.04] border border-white/[0.08]">
                   <p className="text-[11px] text-muted-foreground">Movimiento de las manos por paso</p>

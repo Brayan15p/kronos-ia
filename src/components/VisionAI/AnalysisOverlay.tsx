@@ -10,6 +10,8 @@ import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, use
 import { Activity, AlertTriangle, CheckCircle2, Eye, Gauge, Loader2, ScanSearch, ShieldCheck } from "lucide-react";
 import type { SampleFrame } from "@/lib/browserOps/videoSampler";
 import type { LayerId, Layers } from "./useLayers";
+import { AssemblyDiagram } from "./AssemblyDiagram";
+import { assemblyAt, assemblyProgress, type Product } from "@/lib/assembly";
 import {
   clock, cycleAt, cyclesOf, etaSeconds, operationCounter, poseAt, spanIndexAt, stepTotalsUntil, verifyAlerts,
   type OverlayAlert, type OverlaySpan, type PoseLike,
@@ -112,7 +114,7 @@ LiveAnalysis.displayName = "LiveAnalysis";
 /** Las capas agrupadas por lo que hace KRONOS: observar, entender, verificar y optimizar. */
 const LAYER_GROUPS: { title: string; icon: React.ElementType; layers: { id: LayerId; label: string }[] }[] = [
   { title: "Observar", icon: Eye, layers: [{ id: "hands", label: "Manos" }, { id: "body", label: "Cuerpo" }, { id: "trails", label: "Trayectoria" }, { id: "zone", label: "Zona analizada" }] },
-  { title: "Entender", icon: ScanSearch, layers: [{ id: "step", label: "Paso actual" }, { id: "timeline", label: "Línea de pasos" }] },
+  { title: "Entender", icon: ScanSearch, layers: [{ id: "step", label: "Paso actual" }, { id: "structure", label: "Estructura" }, { id: "timeline", label: "Línea de pasos" }] },
   { title: "Verificar", icon: ShieldCheck, layers: [{ id: "alerts", label: "Alertas" }] },
   { title: "Optimizar", icon: Gauge, layers: [{ id: "cycle", label: "Ciclo" }, { id: "totals", label: "Tiempo por paso" }, { id: "motion", label: "Movimiento" }, { id: "heat", label: "Mapa de calor" }] },
 ];
@@ -313,7 +315,9 @@ const ALERT_STYLE: Record<OverlayAlert["kind"], { bg: string; mark: string }> = 
 export const PlaybackOverlay: React.FC<{
   video: HTMLVideoElement | null; spans: OverlaySpan[]; total: number; colorOf: (k: string) => string;
   samples?: { t: number; pose?: PoseLike }[]; order: string[]; layers: Layers; alerts: OverlayAlert[];
-}> = ({ video, spans, total, colorOf, samples = [], order, layers, alerts }) => {
+  /** Producto que se ensambla, para la capa de estructura. */
+  product?: Product | null;
+}> = ({ video, spans, total, colorOf, samples = [], order, layers, alerts, product }) => {
   const t = useVideoTime(video);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -351,6 +355,7 @@ export const PlaybackOverlay: React.FC<{
     return () => ro.disconnect();
   }, [video, samples, layers, accent, extras]);
   const motion = useMemo(() => (allLegs.length ? motionUntil(allLegs, t) : null), [allLegs, t]);
+  const assembly = useMemo(() => (product && layers.structure ? assemblyAt(product, spans, t) : null), [product, spans, t, layers.structure]);
   const stepCm = step && allLegs.length ? distanceBetween(allLegs, step.start, Math.min(t, step.end)) : null;
 
   const totals = useMemo(() => stepTotalsUntil(spans, t), [spans, t]);
@@ -411,6 +416,21 @@ export const PlaybackOverlay: React.FC<{
             </>
           ) : <p className="text-xs text-white/70">esperando el primer paso</p>}
           <p className="mt-0.5 text-[10px] text-white/70">operación <span className="font-mono">{counter.done}/{counter.total}</span></p>
+        </div>
+      )}
+
+      {product && assembly && (
+        <div className={`absolute right-2 w-40 rounded-lg bg-black/70 p-2 backdrop-blur-sm ${layers.cycle ? "top-[8.25rem]" : "top-2"}`}>
+          <div className="flex items-baseline justify-between">
+            <p className="text-[9px] uppercase tracking-wide text-white/60">Estructura</p>
+            <p className="text-[10px] font-mono">{Math.round(assemblyProgress(assembly) * 100)} %</p>
+          </div>
+          <AssemblyDiagram product={product} state={assembly} className="w-full h-auto my-1 max-h-20" />
+          {(() => {
+            // Una línea: la parte que se está montando, o la siguiente que falta.
+            const cur = assembly.find((p) => p.active) ?? assembly.find((p) => !p.base && p.done < p.total);
+            return <p className="text-[10px] truncate">{cur ? <>{cur.active ? "montando" : "falta"} <b>{cur.nombre}</b> {cur.done}/{cur.total}</> : "ensamble completo"}</p>;
+          })()}
         </div>
       )}
 

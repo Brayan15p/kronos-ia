@@ -152,6 +152,12 @@ def cmd_serve(a):
     uvicorn.run("kronos_ai.api.app:app", host=a.host, port=a.port)
 
 
+def cmd_make_demo(a):
+    from .demo_clips import make_demo
+    for furn in a.furniture:
+        make_demo(furn, Path(a.out))
+
+
 def main():
     ap = argparse.ArgumentParser(prog="kronos_ai")
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -172,6 +178,8 @@ def main():
     p = sp.add_parser("infer"); p.add_argument("video"); p.add_argument("--model-dir", default=str(paths.MODELS / "current")); p.set_defaults(f=cmd_infer)
     p = sp.add_parser("export-web", help="modelo hands_dino → JSON para probarlo en Kronos (navegador)")
     p.add_argument("--model-dir"); p.set_defaults(f=cmd_export_web)
+    p = sp.add_parser("make-demo", help="video de prueba + anotación por mueble para la web (public/demo)")
+    p.add_argument("furniture", nargs="+"); p.add_argument("--out", default="../public/demo"); p.set_defaults(f=cmd_make_demo)
     p = sp.add_parser("serve"); p.add_argument("--host", default="127.0.0.1"); p.add_argument("--port", type=int, default=8765); p.set_defaults(f=cmd_serve)
     a = ap.parse_args(); a.f(a)
 
